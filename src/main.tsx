@@ -1,0 +1,780 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  Check,
+  CloudCheck,
+  Undo2,
+  Redo2,
+  Settings2,
+  Download,
+  ChevronDown,
+  Route,
+  Palette,
+  SlidersHorizontal,
+  Play,
+  SkipBack,
+  SkipForward,
+  Pause,
+  Maximize2,
+  Minimize2,
+  Globe2,
+  Music2,
+  VolumeX,
+  Plus,
+  FolderOpen,
+  RectangleHorizontal,
+  LoaderCircle,
+  Info,
+  CheckCircle2,
+} from "lucide-react";
+import { createStudio, type Studio } from "./studio";
+import { timeline, clamp, geo } from "./timeline";
+import { useStore, change, undo, redo, switchTo, restore } from "./store";
+import { project } from "./config";
+import { lookup } from "./places";
+import { RoutePanel, Modal, Icon, km, type DB } from "./ui";
+import { Look, Settings } from "./options";
+import { vehicles } from "./vehicles";
+import { score } from "./audio";
+import "@fontsource-variable/manrope";
+import "./style.css";
+
+const clock = (t: number) =>
+  [Math.floor(t / 60), Math.floor(t % 60)]
+    .map((n) => String(n).padStart(2, "0"))
+    .join(":");
+const videoSize = (aspect: string, short: number) => {
+  const [x, y] = aspect.split(":").map(Number);
+  const even = (n: number) => Math.round(n / 2) * 2;
+  return {
+    width: even((short * x) / Math.min(x, y)),
+    height: even((short * y) / Math.min(x, y)),
+  };
+};
+function App() {
+  const { trip, projects, past, future, ready, saved, settings, warning } =
+    useStore();
+  const { name, options: o, stops } = trip;
+  const film = useMemo(() => timeline(stops, o.pace), [stops, o.pace]);
+  const [db, directory] = useState<DB>(),
+    [studio, setStudio] = useState<Studio>();
+  const [tab, select] = useState(0),
+    [panel, set] = useState(""),
+    [title, rename] = useState("");
+  const [time, tick] = useState(4.12),
+    [playing, play] = useState(false),
+    [rate, speed] = useState(1);
+  const [orbit, explore] = useState<{
+    lat: number;
+    lon: number;
+    distance: number;
+  }>();
+  const [expanded, expand] = useState(false),
+    [msg, notice] = useState(""),
+    [error, fail] = useState("");
+  const [loading, load] = useState("Loading Earth"),
+    [progress, report] = useState<number>();
+  const [resolution, size] = useState(1080),
+    [fps, frequency] = useState(30);
+  const canvas = useRef<HTMLCanvasElement>(null),
+    abort = useRef<AbortController>(null);
+  const drag = useRef<
+    { x: number; y: number; lat: number; lon: number } | undefined
+  >(undefined);
+  const now = clamp(time, 0, film.duration),
+    frame = film.frame(now),
+    busy = progress !== undefined;
+  const preview = videoSize(o.aspect, settings.preview),
+    output = videoSize(o.aspect, resolution);
+  const fallback = film.legs.some((l) => !l.air && !l.b.track?.length);
+  const seek = useCallback(
+    (n: number) => {
+      play(false);
+      explore(undefined);
+      tick(clamp(n, 0, film.duration));
+    },
+    [film],
+  );
+  const playhead = useRef(now);
+  useEffect(() => {
+    playhead.current = now;
+  }, [now]);
+  const pick = useCallback(() => {
+    play(false);
+    explore({ ...geo(film.frame(playhead.current).normal), distance: 1.75 });
+  }, [film]);
+  function modal(key: string) {
+    play(false);
+    set(key);
+    fail("");
+    rename(name);
+  }
+  const close = () => modal("");
+  function toggle() {
+    if (loading || busy || !film.duration) return;
+    explore(undefined);
+    if (now >= film.duration) tick(0);
+    play(!playing);
+  }
+  useEffect(() => {
+    void restore();
+    createStudio(canvas.current!)
+      .then(setStudio)
+      .catch((e) => {
+        load("");
+        notice("Could not initialize WebGL2. " + e);
+      });
+    fetch("./places.json")
+      .then((r) => r.json())
+      .then((data) => directory(lookup(data)))
+      .catch(() =>
+        notice("Local directory unavailable. Reload to restore search."),
+      );
+  }, []);
+  useEffect(() => {
+    if (!studio || !ready) return;
+    const controller = new AbortController();
+    load("Preparing route");
+    studio
+      .prepare(film, settings, controller.signal, (n) =>
+        load("Terrain " + Math.round(n * 100) + "%"),
+      )
+      .then((errors) => {
+        if (controller.signal.aborted) return;
+        notice(errors.join(" "));
+        load("");
+      })
+      .catch((e) => {
+        if (!controller.signal.aborted) {
+          load("");
+          notice(String(e));
+        }
+      });
+    return () => controller.abort();
+  }, [studio, film, settings, ready]);
+  useEffect(() => {
+    if (!studio || loading || busy) return;
+    studio.resize(preview.width, preview.height);
+    studio.draw(film, now, o, db?.cities, orbit);
+  }, [
+    studio,
+    loading,
+    busy,
+    preview.width,
+    preview.height,
+    film,
+    now,
+    o,
+    db,
+    orbit,
+  ]);
+  useEffect(() => {
+    if (!playing || loading) return;
+    let id = 0;
+    const start = performance.now(),
+      from = now;
+    function animate(t: number) {
+      const elapsed = (Math.max(0, t - start) / 1000) * rate + from;
+      tick(Math.min(film.duration, elapsed));
+      if (elapsed >= film.duration) play(false);
+      else id = requestAnimationFrame(animate);
+    }
+    id = requestAnimationFrame(animate);
+    let audio: AudioContext | undefined;
+    if (o.sound) {
+      audio = new AudioContext();
+      const source = audio.createBufferSource();
+      source.buffer = score(film.duration, o.volume);
+      source.playbackRate.value = rate;
+      source.connect(audio.destination);
+      source.start(0, from);
+    }
+    return () => {
+      cancelAnimationFrame(id);
+      void audio?.close();
+    };
+  }, [playing, loading, film, rate, o.sound, o.volume]);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (
+        panel ||
+        busy ||
+        document.querySelector("dialog[open]") ||
+        ["INPUT", "TEXTAREA", "SELECT"].includes(
+          (e.target as HTMLElement).tagName,
+        )
+      )
+        return;
+      if (e.key === "Escape") {
+        expand(false);
+        explore(undefined);
+      }
+      if (e.code === "Space") {
+        e.preventDefault();
+        toggle();
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        e.shiftKey ? redo() : undo();
+      }
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  });
+  async function download() {
+    if (!studio || busy) return;
+    fail("");
+    report(0);
+    const controller = new AbortController();
+    abort.current = controller;
+    try {
+      await document.fonts.ready;
+      const { encode } = await import("./export");
+      studio.resize(output.width, output.height, true);
+      const blob = await encode(
+        canvas.current!,
+        {
+          ...output,
+          fps,
+          bitrate: Math.round(output.width * output.height * fps * 0.24),
+          credit: settings.credit,
+        },
+        film.duration,
+        (t) => studio.draw(film, t, o, db?.cities),
+        report,
+        controller.signal,
+        o.sound ? score(film.duration, o.volume) : undefined,
+      );
+      const a = document.createElement("a");
+      a.download = (name || "Travel Wrapped") + ".mp4";
+      a.href = URL.createObjectURL(blob);
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      set("Export complete");
+    } catch (e) {
+      if (!controller.signal.aborted) fail(String(e));
+    } finally {
+      report(undefined);
+    }
+  }
+  const percent = film.duration ? (100 * now) / film.duration : 0;
+  const readyToPlay =
+    !!studio &&
+    !!film.duration &&
+    !loading &&
+    !busy &&
+    (!(o.cities || o.theme.lights) || !!db);
+  return (
+    <div className={"app " + (expanded ? "expanded" : "")}>
+      <header>
+        <div className="brand">
+          <img src="./mark.svg" alt="" />
+          Travel Wrapped
+        </div>
+        <div className="divider" />
+        <button className="project" onClick={() => modal("Projects")}>
+          <span>{name}</span>
+          <ChevronDown size={16} />
+        </button>
+        <span className="saved">
+          <CloudCheck size={16} />
+          {saved ? "Saved" : "Saving…"}
+        </span>
+        <div className="flex-1" />
+        <div className="history flex">
+          <Icon title="Undo" disabled={!past.length} onClick={undo}>
+            <Undo2 />
+          </Icon>
+          <Icon title="Redo" disabled={!future.length} onClick={redo}>
+            <Redo2 />
+          </Icon>
+        </div>
+        <div className="divider thin" />
+        <Icon title="Settings" onClick={() => modal("Settings")}>
+          <Settings2 />
+        </Icon>
+        <button
+          className="primary export"
+          disabled={!readyToPlay}
+          onClick={() => modal("Export video")}
+        >
+          <Download size={17} />
+          Export<span>video</span>
+        </button>
+      </header>
+      <aside>
+        <nav>
+          {[Route, Palette, SlidersHorizontal].map((I, i) => (
+            <button
+              key={i}
+              onClick={() => select(i)}
+              className={tab === i ? "active" : ""}
+            >
+              <I size={17} />
+              {["Route", "Style", "Motion"][i]}
+            </button>
+          ))}
+        </nav>
+        <div className="scroll" key={tab}>
+          {tab === 0 ? (
+            <RoutePanel
+              locate={studio?.locate}
+              film={film}
+              db={db}
+              seek={seek}
+              notice={notice}
+              pick={pick}
+            />
+          ) : (
+            <Look studio={studio} motion={tab === 2} />
+          )}
+        </div>
+        <footer>
+          <div>
+            <Route /> <strong>{km(film.km)}</strong>
+          </div>
+          <i />
+          <div>
+            <Globe2 />
+            <strong>
+              {new Set(stops.map((s) => s.cc).filter(Boolean)).size} countries
+            </strong>
+          </div>
+        </footer>
+      </aside>
+      <main>
+        <div className="toolbar row">
+          <div className="flex items-center gap-3">
+            <h2>Preview</h2>
+            <span className="themeName">
+              <span style={{ background: o.theme.ocean }} />
+              {o.theme.name}
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <label className="format">
+              <RectangleHorizontal size={17} />
+              {o.aspect}
+              <ChevronDown size={14} />
+              <select
+                aria-label="Aspect ratio"
+                value={o.aspect}
+                onChange={(e) =>
+                  change({ options: { ...o, aspect: e.target.value } })
+                }
+              >
+                {["16:9", "9:16", "1:1", "4:5"].map((x) => (
+                  <option key={x}>{x}</option>
+                ))}
+              </select>
+            </label>
+            <Icon
+              title={expanded ? "Exit expanded view" : "Expand preview"}
+              onClick={() => expand(!expanded)}
+            >
+              {expanded ? <Minimize2 /> : <Maximize2 />}
+            </Icon>
+          </div>
+        </div>
+        <div className="stage">
+          <div
+            className={"screen " + (orbit ? "picking" : "")}
+            style={{
+              aspectRatio: preview.width / preview.height,
+              width:
+                "min(100%, " + (100 * preview.width) / preview.height + "cqh)",
+            }}
+          >
+            <canvas
+              ref={canvas}
+              aria-label="Animated travel globe"
+              onPointerDown={(e) => {
+                if (!orbit) return;
+                drag.current = { ...orbit, x: e.clientX, y: e.clientY };
+                e.currentTarget.setPointerCapture(e.pointerId);
+              }}
+              onPointerMove={(e) => {
+                const d = drag.current;
+                if (!d || !orbit) return;
+                explore({
+                  ...orbit,
+                  lat: clamp(
+                    d.lat + (e.clientY - d.y) * orbit.distance * 0.09,
+                    -89.99,
+                    89.99,
+                  ),
+                  lon: d.lon - (e.clientX - d.x) * orbit.distance * 0.09,
+                });
+              }}
+              onWheel={(e) => {
+                if (orbit)
+                  explore({
+                    ...orbit,
+                    distance: clamp(
+                      orbit.distance * Math.exp(e.deltaY * 0.002),
+                      0.008,
+                      4,
+                    ),
+                  });
+              }}
+              onPointerUp={(e) => {
+                const d = drag.current;
+                drag.current = undefined;
+                if (
+                  !orbit ||
+                  !d ||
+                  Math.hypot(e.clientX - d.x, e.clientY - d.y) > 4
+                )
+                  return;
+                const rect = e.currentTarget.getBoundingClientRect();
+                const p = studio?.pick(
+                  (e.clientX - rect.left) / rect.width,
+                  (e.clientY - rect.top) / rect.height,
+                );
+                if (p) {
+                  change({
+                    stops: [
+                      ...stops,
+                      {
+                        ...p,
+                        cc: studio?.locate(p) ?? "",
+                        name: "Stop " + (stops.length + 1),
+                        mode: "plane",
+                      },
+                    ],
+                  });
+                  explore(undefined);
+                  tick(film.duration);
+                }
+              }}
+            />
+            {loading && (
+              <div className="load">
+                <LoaderCircle className="animate-spin" />
+                {loading}
+              </div>
+            )}
+            {orbit && (
+              <div className="hint">
+                Drag to rotate · Tap to add
+                <button
+                  onClick={() =>
+                    explore({ ...orbit, distance: orbit.distance * 0.65 })
+                  }
+                >
+                  +
+                </button>
+                <button
+                  onClick={() =>
+                    explore({
+                      ...orbit,
+                      distance: Math.min(4, orbit.distance * 1.5),
+                    })
+                  }
+                >
+                  −
+                </button>
+                <button onClick={() => explore(undefined)}>Cancel</button>
+              </div>
+            )}
+          </div>
+        </div>
+        {(msg || warning || fallback) && (
+          <div className="warning" role="status">
+            {msg ||
+              warning ||
+              "No detailed route. Following a direct terrain path. Choose Transport to connect a router or import GPX."}
+          </div>
+        )}
+        <div className="player">
+          <div className="controls row">
+            <div className="timer">
+              {clock(now)} <span>/</span> <span>{clock(film.duration)}</span>
+            </div>
+            <div className="transport">
+              <Icon
+                title="Previous leg"
+                disabled={!readyToPlay}
+                onClick={() =>
+                  seek(
+                    frame.u > 0.08
+                      ? frame.leg.start
+                      : (film.legs[frame.i - 1]?.start ?? 0),
+                  )
+                }
+              >
+                <SkipBack />
+              </Icon>
+              <button
+                className="play"
+                aria-label={playing ? "Pause" : "Play"}
+                disabled={!readyToPlay}
+                onClick={toggle}
+              >
+                {playing ? <Pause /> : <Play />}
+              </button>
+              <Icon
+                title="Next leg"
+                disabled={!readyToPlay}
+                onClick={() =>
+                  seek(film.legs[frame.i + 1]?.start ?? film.duration)
+                }
+              >
+                <SkipForward />
+              </Icon>
+            </div>
+            <div className="flex gap-2 items-center">
+              <button
+                className="rate"
+                title="Playback speed"
+                onClick={() =>
+                  speed(
+                    rate === 1 ? 1.5 : rate === 1.5 ? 2 : rate === 2 ? 0.5 : 1,
+                  )
+                }
+              >
+                {rate}×
+              </button>
+              <Icon
+                title={o.sound ? "Mute music" : "Enable music"}
+                onClick={() => change({ options: { ...o, sound: !o.sound } })}
+              >
+                {o.sound ? <Music2 /> : <VolumeX />}
+              </Icon>
+            </div>
+          </div>
+          <div className="scrubber">
+            <div className="track">
+              <div style={{ width: percent + "%" }} />
+              {film.legs.length <= 50 &&
+                film.legs
+                  .slice(1)
+                  .map((l) => (
+                    <i
+                      key={l.start}
+                      style={{ left: (100 * l.start) / film.duration + "%" }}
+                    />
+                  ))}
+            </div>
+            <div className="chapters">
+              {film.legs.length > 50 ? (
+                <div>
+                  Leg {frame.i + 1} of {film.legs.length} · {frame.leg.a.name} →{" "}
+                  {frame.leg.b.name}
+                </div>
+              ) : (
+                film.legs.map(({ a, b, seconds, start }, i) => {
+                  const I = vehicles[b.mode].icon;
+                  return (
+                    <div
+                      key={start}
+                      style={{ flex: seconds }}
+                      className={i === frame.i ? "current" : ""}
+                    >
+                      {film.legs.length <= 7 && (
+                        <>
+                          <span>{a.code || a.name}</span>
+                          <I size={15} />
+                          <span>{b.code || b.name}</span>
+                        </>
+                      )}
+                    </div>
+                  );
+                })
+              )}
+            </div>
+            <input
+              aria-label="Timeline"
+              type="range"
+              min={0}
+              step=".001"
+              max={film.duration || 1}
+              value={now}
+              disabled={!readyToPlay}
+              onChange={(e) => seek(+e.target.value)}
+            />
+            <b className="head" style={{ left: percent + "%" }} />
+          </div>
+        </div>
+        <button className="credits" onClick={() => modal("Map credits")}>
+          <Info size={12} />
+          Natural Earth · NOAA · Solar System Scope · GeoNames · Mapzen
+        </button>
+      </main>
+      {panel === "Settings" && <Settings close={close} />}
+      {panel === "Map credits" && (
+        <Modal title={panel} close={close}>
+          <p>
+            Map data from Natural Earth and OurAirports. Adapted{" "}
+            <a href="https://www.solarsystemscope.com/textures/">
+              Solar System Scope
+            </a>{" "}
+            Earth day texture and{" "}
+            <a href="https://www.geonames.org/">GeoNames</a> cities under{" "}
+            <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>
+            . Relief and ocean depth adapted from NOAA NCEI ETOPO 2022.
+          </p>
+          <p>
+            <a href="./terrain.txt" target="_blank">
+              Mapzen terrain source attributions
+            </a>{" "}
+            ·{" "}
+            <a href="./credits.txt" target="_blank">
+              Full credits
+            </a>
+          </p>
+          <p>{settings.credit}</p>
+          <p>
+            <a href="./third-party.txt" target="_blank">
+              Software licenses
+            </a>
+          </p>
+        </Modal>
+      )}
+      {panel === "Projects" && (
+        <Modal title="Projects" close={close}>
+          <div className="projectHistory">
+            <Icon title="Undo last edit" disabled={!past.length} onClick={undo}>
+              <Undo2 />
+            </Icon>
+            <Icon
+              title="Redo last edit"
+              disabled={!future.length}
+              onClick={redo}
+            >
+              <Redo2 />
+            </Icon>
+          </div>
+          <label className="field">
+            Project name
+            <input value={title} onChange={(e) => rename(e.target.value)} />
+          </label>
+          <div className="row">
+            <button
+              className="secondary"
+              onClick={() => {
+                switchTo(project("Untitled trip", []));
+                seek(0);
+                select(0);
+                close();
+              }}
+            >
+              <Plus size={16} />
+              New project
+            </button>
+            <button
+              className="primary"
+              disabled={!title.trim()}
+              onClick={() => {
+                change({ name: title });
+                close();
+              }}
+            >
+              Rename
+            </button>
+          </div>
+          <div className="results">
+            {(projects.length ? projects : [trip]).map((t) => (
+              <button
+                key={t.id}
+                onClick={() => {
+                  switchTo(t);
+                  seek(0);
+                  close();
+                }}
+              >
+                <FolderOpen size={18} />
+                {t.name}
+                {t.id === trip.id && <Check size={15} />}
+              </button>
+            ))}
+          </div>
+        </Modal>
+      )}
+      {panel === "Export video" && (
+        <Modal title={panel} close={close} busy={busy}>
+          <p>
+            {name} · {o.aspect} · {clock(film.duration)} · H.264 MP4
+          </p>
+          <div className="grid grid-cols-2 gap-3">
+            <label className="field">
+              Resolution
+              <select
+                disabled={busy}
+                value={resolution}
+                onChange={(e) => size(+e.target.value)}
+              >
+                {[360, 720, 1080, 2160].map((n) => (
+                  <option key={n} value={n}>
+                    {n}p
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              Frame rate
+              <select
+                disabled={busy}
+                value={fps}
+                onChange={(e) => frequency(+e.target.value)}
+              >
+                {[24, 30, 60].map((n) => (
+                  <option key={n} value={n}>
+                    {n} fps
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <p>
+            {output.width} × {output.height} ·{" "}
+            {o.sound ? "With music" : "Silent"} · Rendered on this device
+          </p>
+          {busy ? (
+            <>
+              <progress max="1" value={progress} />
+              <div className="row">
+                Rendering {Math.round(progress * 100)}%
+                <button
+                  className="secondary"
+                  onClick={() => abort.current?.abort()}
+                >
+                  Cancel
+                </button>
+              </div>
+            </>
+          ) : (
+            <button className="primary" onClick={download}>
+              <Download size={17} />
+              Download MP4
+            </button>
+          )}
+          {error && <p role="alert">{error}</p>}
+        </Modal>
+      )}
+      {panel === "Export complete" && (
+        <Modal title={panel} close={close}>
+          <CheckCircle2 color="#23a57e" />
+          <p>Your MP4 is ready. The download has started.</p>
+          <p>
+            Include the{" "}
+            <a href="./credits.txt" target="_blank">
+              map and imagery credits
+            </a>{" "}
+            when sharing it. {settings.credit}
+          </p>
+          <button className="primary" onClick={close}>
+            Done
+          </button>
+        </Modal>
+      )}
+    </div>
+  );
+}
+if (import.meta.env.PROD && "serviceWorker" in navigator)
+  navigator.serviceWorker.register("./sw.js").catch(() =>
+    useStore.setState({
+      warning: "Offline installation unavailable. Keep this tab open.",
+    }),
+  );
+createRoot(document.getElementById("root")!).render(<App />);

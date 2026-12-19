@@ -1,0 +1,49 @@
+{
+  "name": "travel-wrapped",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "dev": "node scripts/notices.mjs && vite",
+    "build": "node scripts/notices.mjs && tsc --noEmit && vite build && node scripts/pwa.mjs",
+    "preview": "vite preview",
+    "test": "vitest run src",
+    "e2e": "playwright test",
+    "samples": "playwright test samples",
+    "showcase": "node scripts/slice.mjs",
+    "check": "npm test && npm run build && npm run e2e"
+  },
+  "dependencies": {
+    "@fontsource-variable/manrope": "^5.3.2",
+    "@mapbox/vector-tile": "^3.0.0",
+    "flag-icons": "^7.9.0",
+    "idb-keyval": "^6.3.0",
+    "lucide-react": "^1.94.0",
+    "mediabunny": "^1.66.8",
+    "pmtiles": "^4.5.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "three": "^0.187.0",
+    "zustand": "^5.1.0"
+  },
+  "devDependencies": {
+    "@ffmpeg-installer/ffmpeg": "^1.1.0",
+    "@ffprobe-installer/ffprobe": "^2.1.2",
+    "@playwright/test": "^1.66.1",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.187.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "geojson-vt": "^5.0.4",
+    "pbf": "^5.2.1",
+    "prettier": "^3.10.3",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2",
+    "vt-pbf": "^3.1.3"
+  }
+}

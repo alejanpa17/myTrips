@@ -1,0 +1,378 @@
+import { useState, type ReactNode } from "react";
+import { Check } from "lucide-react";
+import { themes, type Options, type Sources } from "./config";
+import { change, configure, useStore } from "./store";
+import { Modal } from "./ui";
+import type { Studio } from "./studio";
+export function Slider({
+  label,
+  value,
+  set,
+  max = 1,
+  min = 0,
+  step = 0.05,
+}: {
+  label: string;
+  value: number;
+  set: (n: number) => void;
+  max?: number;
+  min?: number;
+  step?: number;
+}) {
+  return (
+    <label className="slider">
+      <span className="row">
+        {label}
+        <span>{Number(value.toFixed(2))}</span>
+      </span>
+      <input
+        aria-label={label}
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        onChange={(e) => set(+e.target.value)}
+      />
+    </label>
+  );
+}
+export function Toggle({
+  children,
+  value,
+  set,
+}: {
+  children: ReactNode;
+  value: boolean;
+  set: (n: boolean) => void;
+}) {
+  return (
+    <label className="toggle row">
+      {children}
+      <input
+        type="checkbox"
+        checked={value}
+        onChange={(e) => set(e.target.checked)}
+      />
+    </label>
+  );
+}
+export function Look({ motion, studio }: { motion: boolean; studio?: Studio }) {
+  const o = useStore((s) => s.trip.options),
+    t = o.theme;
+  const [cc, pick] = useState("US");
+  const update = (patch: Partial<Options>) =>
+    change({ options: { ...o, ...patch } });
+  const tune = (patch: Partial<typeof t>) =>
+    update({ theme: { ...t, ...patch } });
+  if (motion)
+    return (
+      <div className="settings">
+        <h2>Camera & timing</h2>
+        <Slider
+          label="Travel speed"
+          value={o.pace}
+          min={0.4}
+          max={3}
+          set={(pace) => update({ pace })}
+        />
+        <Slider
+          label="Camera zoom"
+          value={o.zoom}
+          min={0.65}
+          max={2.2}
+          set={(zoom) => update({ zoom })}
+        />
+        <Slider
+          label="Camera tilt"
+          value={o.pitch}
+          max={1.5}
+          set={(pitch) => update({ pitch })}
+        />
+        <Slider
+          label="Opening & closing rotation"
+          value={o.rotation}
+          min={-60}
+          max={60}
+          step={1}
+          set={(rotation) => update({ rotation })}
+        />
+        <h3>Vehicle</h3>
+        <div className="row">
+          Paint
+          <div className="flex items-center gap-2">
+            {["#ff550f", "#1686ff", "#282b42", "#f2ca30"].map((paint) => (
+              <button
+                key={paint}
+                aria-label={"Paint " + paint}
+                style={{ background: paint }}
+                className="swatch"
+                onClick={() => update({ paint })}
+              >
+                {o.paint === paint && <Check size={14} />}
+              </button>
+            ))}
+            <input
+              type="color"
+              aria-label="Custom paint"
+              value={o.paint}
+              onChange={(e) => update({ paint: e.target.value })}
+            />
+          </div>
+        </div>
+        <Slider
+          label="Vehicle size"
+          value={o.scale}
+          min={0.45}
+          max={2}
+          set={(scale) => update({ scale })}
+        />
+        <Slider
+          label="Flight altitude"
+          value={o.altitude}
+          max={2}
+          set={(altitude) => update({ altitude })}
+        />
+        <Toggle value={o.contrails} set={(contrails) => update({ contrails })}>
+          Contrails
+        </Toggle>
+        <h3>Soundtrack</h3>
+        <Toggle value={o.sound} set={(sound) => update({ sound })}>
+          Window Seat · Instrumental
+        </Toggle>
+        <Slider
+          label="Music volume"
+          value={o.volume}
+          set={(volume) => update({ volume })}
+        />
+      </div>
+    );
+  return (
+    <div className="settings">
+      <h2>Map style</h2>
+      <div className="themes">
+        {themes.map((theme) => (
+          <button
+            key={theme.name}
+            className={theme.style === t.style ? "selected" : ""}
+            onClick={() => update({ theme })}
+          >
+            <div style={{ background: theme.ocean }}>
+              <img
+                src="./earth.jpg"
+                style={{
+                  filter: [
+                    "saturate(1.35)",
+                    "none",
+                    "saturate(1.55) contrast(1.14)",
+                    "brightness(.42) grayscale(.7)",
+                    "grayscale(1) brightness(1.8)",
+                    "hue-rotate(55deg)",
+                  ][theme.style],
+                }}
+              />
+              <i style={{ borderColor: theme.route }} />
+              {theme.style === t.style && <Check size={18} />}
+            </div>
+            {theme.name}
+          </button>
+        ))}
+      </div>
+      <h3>Terrain</h3>
+      <select
+        aria-label="Terrain"
+        value={t.relief}
+        onChange={(e) => tune({ relief: +e.target.value })}
+      >
+        {Object.entries({
+          Flat: 0,
+          "Realistic · 1×": 1,
+          "Enhanced · 1.5×": 1.5,
+          "Cinematic · 2×": 2,
+          "Miniature · 3×": 3,
+          Custom: t.relief,
+        }).map(([name, value]) => (
+          <option key={name} value={value}>
+            {name}
+          </option>
+        ))}
+      </select>
+      <Slider
+        label="Vertical exaggeration"
+        value={t.relief}
+        max={5}
+        set={(relief) => tune({ relief })}
+      />
+      <Slider
+        label="Sun direction"
+        value={t.sun}
+        min={-180}
+        max={180}
+        step={1}
+        set={(sun) => tune({ sun })}
+      />
+      <h3>Layers</h3>
+      {(
+        ["borders", "nations", "cities", "admin", "rivers", "lakes"] as const
+      ).map((k, i) => (
+        <Toggle key={k} value={o[k]} set={(v) => update({ [k]: v })}>
+          {
+            [
+              "Country borders",
+              "Country labels",
+              "City labels",
+              "Administrative boundaries",
+              "Rivers",
+              "Lakes",
+            ][i]
+          }
+        </Toggle>
+      ))}
+      <h3>Palette</h3>
+      {(["ocean", "land", "route", "labels", "border", "visited"] as const).map(
+        (k) => (
+          <label key={k} className="row capitalize">
+            {k}
+            <input
+              type="color"
+              value={t[k]}
+              onChange={(e) => tune({ [k]: e.target.value })}
+            />
+          </label>
+        ),
+      )}
+      {t.style === 5 && (
+        <div className="flex gap-2">
+          <select
+            aria-label="Country"
+            value={cc}
+            onChange={(e) => pick(e.target.value)}
+          >
+            {studio?.nations
+              .slice()
+              .sort((a, b) => a.name.localeCompare(b.name))
+              .map((c, i) => (
+                <option key={i} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+          </select>
+          <input
+            aria-label="Country fill"
+            type="color"
+            value={o.countries[cc] ?? t.land}
+            onChange={(e) =>
+              update({ countries: { ...o.countries, [cc]: e.target.value } })
+            }
+          />
+        </div>
+      )}
+      <Slider
+        label="Border opacity"
+        value={t.outline}
+        set={(outline) => tune({ outline })}
+      />
+      <h3>Effects</h3>
+      {(
+        [
+          "ao",
+          "focus",
+          "tilt",
+          "bloom",
+          "blur",
+          "vignette",
+          "clouds",
+          "lights",
+        ] as const
+      ).map((k, i) => (
+        <Slider
+          key={k}
+          label={
+            [
+              "Ambient occlusion",
+              "Depth of field",
+              "Tilt-shift",
+              "Bloom",
+              "Motion blur",
+              "Vignette",
+              "Animated clouds",
+              "Night lights",
+            ][i]
+          }
+          value={t[k]}
+          set={(v) => tune({ [k]: v })}
+        />
+      ))}
+      <button
+        className="secondary"
+        onClick={() => update({ theme: themes[t.style], countries: {} })}
+      >
+        Reset theme
+      </button>
+    </div>
+  );
+}
+export function Settings({ close }: { close: () => void }) {
+  const settings = useStore((s) => s.settings);
+  const [s, set] = useState<Sources>(settings);
+  return (
+    <Modal title="Settings" close={close}>
+      <label className="field">
+        Preview resolution
+        <select
+          value={s.preview}
+          onChange={(e) => set({ ...s, preview: +e.target.value })}
+        >
+          {[540, 720, 900, 1080].map((v) => (
+            <option key={v} value={v}>
+              {v}p
+            </option>
+          ))}
+        </select>
+      </label>
+      <h3>Optional data sources</h3>
+      <p>
+        Default flights work locally. Online terrain sends viewed tile
+        coordinates. External search and road routing send only the query or leg
+        you explicitly select. Use providers licensed for your output.
+      </p>
+      <Toggle value={s.detail} set={(detail) => set({ ...s, detail })}>
+        Stream detailed terrain
+      </Toggle>
+      {(["dem", "imagery", "routing", "search", "key", "credit"] as const).map(
+        (k, i) => (
+          <label className="field" key={k}>
+            {
+              [
+                "Terrarium URL · {z}/{x}/{y}",
+                "Earth image URL · equirectangular",
+                "OSRM base URL",
+                "Geocoder URL · Nominatim JSON with {q}",
+                "API key · replaces {key} in URLs",
+                "Custom source attribution",
+              ][i]
+            }
+            <input
+              type={k === "key" ? "password" : "text"}
+              value={s[k]}
+              onChange={(e) => set({ ...s, [k]: e.target.value })}
+            />
+          </label>
+        ),
+      )}
+      <p>
+        Settings and keys are stored in this browser in plain text. Your sources
+        must allow cross-origin requests.
+      </p>
+      <button
+        className="primary"
+        onClick={() => {
+          configure(s);
+          close();
+        }}
+      >
+        Save settings
+      </button>
+    </Modal>
+  );
+}

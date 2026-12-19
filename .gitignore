@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.cache/
+test-results/
+playwright-report/
+samples/
+*.local
+*.log
+public/credits.txt
+public/third-party.txt
