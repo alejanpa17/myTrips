@@ -12,7 +12,7 @@ const colors = {
   paint: 0xff5418,
   ivory: 0xfafcff,
   metal: 0x9cadbe,
-  window: 0x142636,
+  window: 0x103044,
   rubber: 0x17202a,
   red: 0xff2010,
   green: 0x2def8d,
@@ -81,7 +81,7 @@ async function save(name, length) {
       if (!list.length) continue;
       const m = new T.MeshStandardMaterial({
         color,
-        roughness: c === "window" ? 0.18 : 0.45,
+        roughness: c === "window" ? 0.15 : c === "paint" ? 0.27 : 0.42,
         metalness: c === "metal" ? 0.5 : 0.08,
       });
       m.name = c;
@@ -194,6 +194,11 @@ function plane() {
       0.09,
       "paint",
     );
+    // Upturned wing tips, control surfaces and streamlined flap tracks.
+    rod([-1.57, 0, 4.46 * s], [-1.85, 0.57, 4.8 * s], 0.074, "paint");
+    rod([-0.91, -0.007, 1.3 * s], [-1.66, -0.007, 4.09 * s], 0.019, "metal");
+    for (const z of [1.32, 2.1, 2.86])
+      ball(-0.38 - 0.29 * z, -0.12, s * z, 0.53, 0.076, 0.068, "metal");
     ball(-1.65, 0, 4.68 * s, 0.11, 0.08, 0.07, s === 1 ? "red" : "green");
     ball(0.41, -0.22, 1.67 * s, 0.59, 0.22, 0.11, "metal");
     hull(
@@ -310,6 +315,12 @@ function car(convertible = false) {
     ball(2.12, 0.71, 0.649 * s, 0.14, 0.078, 0.221, "ivory");
     ball(-2.2, 0.749, 0.66 * s, 0.08, 0.105, 0.191, "red");
   }
+  for (const s of sides) {
+    rod([0.85, 0.92, s * 0.89], [1.77, 0.91, s * 0.61], 0.022, "metal");
+    ball(-2.11, 0.899, s * 0.5, 0.087, 0.038, 0.325, "window");
+    ball(2.185, 0.7, s * 0.628, 0.088, 0.043, 0.19, "ivory");
+    if (!convertible) ball(-0.32, 1.544, s * 0.62, 0.62, 0.034, 0.033, "metal");
+  }
   ball(2.25, 0.476, 0, 0.07, 0.132, 0.575, "window");
   ball(-2.234, 0.59, 0, 0.045, 0.098, 0.225, "ivory");
 }
@@ -379,6 +390,7 @@ for (const s of sides) {
     0.07,
     "paint",
   );
+  rod([-2.05, 0, 3.54 * s], [-2.25, 0.39, 3.69 * s], 0.056, "paint");
   ball(-2.2, 0.26, 0.56 * s, 0.69, 0.22, 0.24, "paint");
   ball(-1.61, 0.26, 0.56 * s, 0.095, 0.15, 0.15, "window");
   for (let j = 0; j < 7; j++)
@@ -410,6 +422,9 @@ foil(
   "paint",
   true,
 );
+rod([-3.26, 0.66, 0.13], [-3.26, 1.66, 0.13], 0.046, "rotor");
+ball(-3.26, 1.16, 0.14, 0.12, 0.12, 0.12, "metal");
+rod([1.66, -0.04, 0], [0.8, 0.66, 0], 0.035, "metal");
 rod([0, 0.6, 0], [0, 1.25, 0], 0.068, "metal");
 for (const s of sides) {
   ball(0.1, 0.24, s * 0.56, 0.459, 0.295, 0.084, "window");
@@ -474,6 +489,13 @@ for (const name of ["camper", "bus", "train"]) {
     ball(l, 0.83, 0.62 * s, 0.09, 0.092, 0.183, "ivory");
     ball(-l, 0.79, 0.64 * s, 0.08, 0.14, 0.12, "red");
   }
+  for (const s of sides) {
+    rod([0.22 - l, 1.14, s], [l - 0.35, 1.14, s], 0.058, "ivory");
+    if (name === "camper")
+      rod([0.48 - l, 2.39, 0.7 * s], [l - 0.92, 2.39, 0.7 * s], 0.06, "metal");
+    else if (name === "train") rod([-2, 2.34, 0], [-1, 2.79, 0], 0.05, "metal");
+    else ball(l - 0.22, 1.61, s * 1.075, 0.1, 0.183, 0.098, "rubber");
+  }
   if (name === "bus") ball(-0.76, 2.36, 0, 1.7, 0.1, 0.67, "metal");
   await save(name, 2 * l);
 }
@@ -519,6 +541,12 @@ for (const ferry of [false, true]) {
       for (let k = -1.42 + j * 0.45; k < 1; k += 0.43)
         ball(k, y, s * 0.825, 0.038, 0.29, 0.032, "ivory");
   }
+  for (const s of sides) {
+    for (const x of [-2.46, -1.3, 0.12, 1.31])
+      rod([x, 1.16, s * 0.93], [x, 1.55, s * 0.93], 0.026, "metal");
+    rod([-2.46, 1.55, s * 0.93], [1.31, 1.55, s * 0.93], 0.03, "ivory");
+    add(new T.TorusGeometry(0.166, 0.044, 8, 20), "red", -1.27, 1.42, s * 0.99);
+  }
   if (ferry) rod([-0.8, 2.13, 0], [-1, 3.04, 0], 0.29, "paint");
   await save(ferry ? "ferry" : "boat", 6);
 }
@@ -527,6 +555,8 @@ function rider(walk = false) {
   ball(0.067, h + 0.18, 0, 0.18, 0.345, 0.216, "paint");
   ball(0.129, h + 0.646, 0, 0.146, 0.171, 0.143, "skin");
   ball(0.114, h + 0.725, 0, 0.161, 0.125, 0.159, walk ? "window" : "ivory");
+  ball(0.24, h + 0.67, 0, 0.076, 0.061, 0.142, "window");
+  ball(-0.22, h + 0.165, 0, 0.072, 0.118, 0.165, "metal");
   ball(-0.128, h + 0.227, 0, 0.12, 0.24, 0.188, "window");
   for (const s of sides) {
     if (walk) pivot(s > 0 ? "armA" : "armB", 0.09, h + 0.391, s * 0.18);

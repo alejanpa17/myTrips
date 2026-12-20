@@ -1,6 +1,12 @@
 import { create } from "zustand";
 import { get, set } from "idb-keyval";
-import { project, sources, type Project, type Sources } from "./config";
+import {
+  defaults,
+  project,
+  sources,
+  type Project,
+  type Sources,
+} from "./config";
 import { sample, type Stop } from "./timeline";
 const demo: Stop[] = [
   ...sample,
@@ -42,6 +48,8 @@ export async function restore() {
       get<Project[]>("trips"),
       Promise.resolve(JSON.parse(localStorage.getItem("settings") ?? "{}")),
     ]);
+    for (const entry of projects ?? [])
+      entry.options = { ...defaults, ...entry.options };
     put({
       trip: projects?.[0] ?? state().trip,
       projects: projects ?? [],

@@ -97,6 +97,20 @@ export function Look({ motion, studio }: { motion: boolean; studio?: Studio }) {
           step={1}
           set={(rotation) => update({ rotation })}
         />
+        <h3>Country highlight</h3>
+        {(["fadeIn", "hold", "fadeOut"] as const).map((key, i) => (
+          <Slider
+            key={key}
+            label={["Fade in (s)", "Hold (s)", "Fade out (s)"][i]}
+            value={o.highlight[key]}
+            min={0.1}
+            max={key === "hold" ? 6 : 2}
+            step={0.1}
+            set={(value) =>
+              update({ highlight: { ...o.highlight, [key]: value } })
+            }
+          />
+        ))}
         <h3>Vehicle</h3>
         <div className="row">
           Paint
@@ -188,7 +202,7 @@ export function Look({ motion, studio }: { motion: boolean; studio?: Studio }) {
           Flat: 0,
           "Realistic · 1×": 1,
           "Enhanced · 1.5×": 1.5,
-          "Cinematic · 2×": 2,
+          "Cinematic · 2.85×": 2.85,
           "Miniature · 3×": 3,
           Custom: t.relief,
         }).map(([name, value]) => (
@@ -315,6 +329,8 @@ export function Look({ motion, studio }: { motion: boolean; studio?: Studio }) {
 export function Settings({ close }: { close: () => void }) {
   const settings = useStore((s) => s.settings);
   const [s, set] = useState<Sources>(settings);
+  const options = useStore((state) => state.trip.options);
+  const [miles, units] = useState(options.miles);
   return (
     <Modal title="Settings" close={close}>
       <label className="field">
@@ -330,6 +346,9 @@ export function Settings({ close }: { close: () => void }) {
           ))}
         </select>
       </label>
+      <Toggle value={miles} set={units}>
+        Use miles for this project
+      </Toggle>
       <h3>Optional data sources</h3>
       <p>
         Default flights work locally. Online terrain sends viewed tile
@@ -367,6 +386,8 @@ export function Settings({ close }: { close: () => void }) {
       <button
         className="primary"
         onClick={() => {
+          if (miles !== options.miles)
+            change({ options: { ...options, miles } });
           configure(s);
           close();
         }}

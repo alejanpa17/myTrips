@@ -28,11 +28,11 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import { createStudio, type Studio } from "./studio";
-import { timeline, clamp, geo } from "./timeline";
+import { formatUnits, timeline, clamp, geo } from "./timeline";
 import { useStore, change, undo, redo, switchTo, restore } from "./store";
 import { project } from "./config";
 import { lookup } from "./places";
-import { RoutePanel, Modal, Icon, km, type DB } from "./ui";
+import { RoutePanel, Modal, Icon, type DB } from "./ui";
 import { Look, Settings } from "./options";
 import { vehicles } from "./vehicles";
 import { score } from "./audio";
@@ -55,9 +55,12 @@ function App() {
   const { trip, projects, past, future, ready, saved, settings, warning } =
     useStore();
   const { name, options: o, stops } = trip;
-  const film = useMemo(() => timeline(stops, o.pace), [stops, o.pace]);
   const [db, directory] = useState<DB>(),
     [studio, setStudio] = useState<Studio>();
+  const film = useMemo(
+    () => timeline(stops, o.pace, o.highlight, studio?.locate),
+    [stops, o.pace, o.highlight, studio],
+  );
   const [tab, select] = useState(0),
     [panel, set] = useState(""),
     [title, rename] = useState("");
@@ -230,7 +233,7 @@ function App() {
     try {
       await document.fonts.ready;
       const { encode } = await import("./export");
-      studio.resize(output.width, output.height, true);
+      studio.resize(output.width, output.height);
       const blob = await encode(
         canvas.current!,
         {
@@ -331,14 +334,13 @@ function App() {
         </div>
         <footer>
           <div>
-            <Route /> <strong>{km(film.km)}</strong>
+            <Route />{" "}
+            <strong>{formatUnits(film.total(o.miles), o.miles)}</strong>
           </div>
           <i />
           <div>
             <Globe2 />
-            <strong>
-              {new Set(stops.map((s) => s.cc).filter(Boolean)).size} countries
-            </strong>
+            <strong>{film.countries.length} countries</strong>
           </div>
         </footer>
       </aside>

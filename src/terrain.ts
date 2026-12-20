@@ -165,6 +165,12 @@ export function rings(cols = 224, rows = 110) {
       indices.push(a - cols, a, b, b, b - cols, a - cols);
     }
   const v = new Vector3();
+  const angles = Array.from(
+    { length: cols },
+    (_, i) => (2 * Math.PI * i) / cols,
+  );
+  const sine = angles.map(Math.sin),
+    cosine = angles.map(Math.cos);
   function update(
     normal: Vector3,
     east: Vector3,
@@ -179,11 +185,10 @@ export function rings(cols = 224, rows = 110) {
       const angle = extent * (j / rows) ** exponent;
       const s = Math.sin(angle);
       for (let i = 0; i < cols; i++) {
-        const theta = (2 * Math.PI * i) / cols;
         v.copy(normal)
           .multiplyScalar(Math.cos(angle))
-          .addScaledVector(east, s * Math.cos(theta))
-          .addScaledVector(north, s * Math.sin(theta));
+          .addScaledVector(east, s * cosine[i])
+          .addScaledVector(north, s * sine[i]);
         v.multiplyScalar(1 + relief.sample(geo(v)) * gain).toArray(array, k);
         k += 3;
       }

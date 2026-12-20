@@ -1,9 +1,11 @@
 import * as T from "three";
+import { countryLookup } from "./countries";
+import { highlightMask } from "./highlight";
 import { inset, vectorPaths } from "./inset";
 import { rings, type Provider } from "./terrain";
 import type { Options } from "./config";
 import type { Atlas } from "./atlas";
-import { clamp, geo, rad, R, type Point } from "./timeline";
+import { clamp, rad, R, type Point } from "./timeline";
 export class Relief {
   constructor(public samples: Uint16Array) {}
   sample(p: Point) {
@@ -46,8 +48,11 @@ export const fragment = `
  uniform vec3 lightDir;
  uniform vec3 ocean,land,border;
  uniform sampler2D bathy,atlas,palette,detailMap;
- uniform vec4 detailBounds;
- uniform float zoomScale,opacity,style,admin,rivers,lakes,clock,clouds,lights,ao;
+ uniform vec4 detailBounds,highlightBounds;
+ uniform sampler2D highlight;
+ uniform vec3 accent;
+ uniform float strength;
+ uniform float zoomScale,opacity,style,admin,rivers,lakes,clock,clouds,lights,ao,gain;
  float hash(vec2 p){vec3 a=fract(vec3(p.xyx)*.1031);a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);}
  float noise(vec2 p){
  vec2 a=floor(p),b=smoothstep(0.,1.,fract(p));
@@ -61,13 +66,15 @@ export const fragment = `
  dx.x-=round(dx.x);dy.x-=round(dy.x);
  vec3 raw=textureGrad(world,p,dx,dy).rgb;
  vec3 mask=textureGrad(atlas,p,dx,dy).rgb;
- float depth=textureGrad(bathy,p,dx,dy).r;
- float sea=smoothstep(.01,.08,raw.b-max(raw.r,raw.g));
- float shore=smoothstep(.72,.985,depth);
- vec3 water=mix(ocean*(.56+.9*depth),vec3(.07,.67,.75),.7*shore);
- vec3 green=mix(land,vec3(.76,.72,.39),smoothstep(.19,.62,raw.r));
- vec3 base=mix(raw*1.12+.05,green*(.55+raw.g*1.6),.42);
- base=mix(base,raw*1.08,smoothstep(.35,.68,raw.r));
+ float depth=textureLod(bathy,p,2.4).r;
+ float sea=smoothstep(.012,.065,raw.b-max(raw.r,raw.g));
+ float shore=smoothstep(.53,.9,depth);
+ vec3 water=mix(ocean*(.67+.64*depth),vec3(.075,.59,.65),.74*shore);
+ float sand=smoothstep(.0,.125,raw.r-raw.g)*smoothstep(.19,.55,raw.r);
+ vec3 green=land*(.46+raw.g*1.84);
+ vec3 base=mix(green,raw*vec3(1.12,1.,.82)+vec3(.025,.01,.0),sand);
+ base=mix(base,raw,smoothstep(.35,.7,raw.b));
+ base=mix(base,raw,.32);
  vec3 color=mix(base,water,sea);
  if(style==1.) color=mix(raw,water*.6+raw*.38,sea);
  if(style==2.) color=mix(mix(land,base,.62),water,sea);
@@ -75,16 +82,27 @@ export const fragment = `
  if(style==4.) color=mix(land,ocean,sea);
  if(style==5.) color=textureGrad(palette,p,dx,dy).rgb;
  float hydro=(mask.b>.55?lakes:rivers)*smoothstep(.009,.17,zoomScale);
- if(zoomScale<.24&&style<3.){
- float ridge=clamp((length(vWorld)-1.)*1800.,0.,1.);
- float grain=noise(p*vec2(18000.,9000.))*.075+noise(p*vec2(72000.,36000.))*.042;
- float relief=smoothstep(.04,.77,ridge);
- vec3 stone=mix(vec3(.48,.47,.38),vec3(.96,.97,.99),smoothstep(.8,1.,ridge));
- vec3 detail=mix(color,stone,.68*relief)+grain-.055;
- color=mix(color,detail,(1.-sea)*(1.-smoothstep(.035,.24,zoomScale)));
+ if(style<3.){
+ float height=max(0.,length(vWorld)-1.)*6371./max(.01,gain);
+ float grain=.06*(noise(p*vec2(180000.,90000.))-.5)+noise(p*vec2(18000.,9000.))*.10+noise(p*vec2(72000.,36000.))*.065-.0825;
+ float alpine=height+grain*3.+1.9*abs(n.y);
+ float close=1.-smoothstep(.04,.65,zoomScale);
+ vec3 rock=mix(vec3(.40,.44,.255),vec3(.54,.46,.36),smoothstep(2.4,4.4,alpine));
+ vec3 detail=mix(color,rock,close*.82*smoothstep(1.7,3.8,alpine))+grain*close;
+ if(zoomScale<.08){
+   // Thin bands of exposed rock break up the smooth elevation grid.
+   float slope=1.-clamp(dot(n,normalize(vNormal)),0.,1.);
+   float strata=noise(vec2(p.x*135000.,height*58.+grain*3.));
+   float exposed=smoothstep(.04,.52,slope+grain);
+   float micro=noise(p*vec2(880000.,440000.))-.5;
+   vec3 shale=mix(vec3(.29,.25,.19),vec3(.69,.66,.55),strata);
+   detail=mix(detail,mix(detail,shale,.46*exposed)+.115*micro+grain*.46,1.-smoothstep(.016,.08,zoomScale));
+ }
+ float snow=smoothstep(4.37,5.25,alpine)*mix(.2,1.,max(close,smoothstep(5.5,6.65,alpine)));
+ color=mix(color,mix(detail,vec3(.94,.96,1.),snow),1.-sea);
  }
  color=mix(color,ocean+vec3(.01,.17,.21),hydro*mask.b);
- color=mix(color,border,max(mask.g*opacity,mask.r*admin*.64*smoothstep(.04,.3,zoomScale)));
+ color=mix(color,border,max(mask.g*opacity,mask.r*admin*.64*smoothstep(.04,.3,zoomScale)) *smoothstep(.12,.38,zoomScale));
  if(zoomScale<.36){
  vec2 uv=(p-detailBounds.xy)*detailBounds.zw;
  uv.x-=round((uv.x-.5)/detailBounds.z)*detailBounds.z;
@@ -94,27 +112,37 @@ export const fragment = `
  }
  vec3 eye=normalize(cameraPosition-vWorld);
  float edge=1.-clamp(dot(n,eye),0.,1.);
- vec3 normal=normalize(mix(n,normalize(vNormal),.82));
+ vec3 normal=normalize(mix(n,normalize(vNormal),mix(.81,2.35,smoothstep(.035,.4,zoomScale))));
  float diffuse=clamp(dot(normal,lightDir),0.,1.);
- float shade=.56+.6*diffuse;
- color*=mix(shade,1.,style>=4.?.75:0.);
+ vec3 shade=vec3(.43,.5,.63)+vec3(.83,.72,.55)*diffuse;
+ color*=mix(shade,vec3(1.),style>=4.?.75:sea*.32);
  color*=1.-ao*max(0.,dot(n,lightDir)-diffuse);
  if(clouds>0.){
  vec2 st=p*vec2(72.,60.)+vec2(clock*.05,0.);
  float cloud=.5*noise(st)+.3*noise(st*3.)+.2*noise(st*11.);
  color=mix(color,vec3(1.),clouds*smoothstep(.5,.8,cloud));
  }
- color=mix(color,vec3(.29,.64,.92),.69*pow(edge,3.))+vec3(.23,.33,.36)*pow(edge,19.);
+ if(strength>0.){
+   vec2 uv=(p-highlightBounds.xy)*highlightBounds.zw;
+   uv.x-=round((uv.x-.5)/highlightBounds.z)*highlightBounds.z;
+   vec3 ink=textureGrad(highlight,uv,dx*highlightBounds.zw,dy*highlightBounds.zw).rgb;
+   if(max(abs(uv.x-.5),abs(uv.y-.5))<=.5){
+     color=mix(color,accent,.41*strength*ink.r);
+     color+=accent*ink.b*.34*strength;
+     color=mix(color,vec3(1.,.96,.78),strength*smoothstep(.03,.78,ink.g));
+   }
+ }
+ color=mix(color,vec3(.44,.69,.87),.48*pow(edge,2.6))+vec3(.27,.39,.42)*pow(edge,26.);
  gl_FragColor=vec4(color,1.);
  }`;
 export const sky = `
  varying vec2 uv0;
  uniform vec3 eye;
  uniform mat3 basis;
- uniform vec2 span;
+ uniform vec2 span,shift;
  float hash(vec2 p){vec3 a=fract(vec3(p.xyx)*.1031);a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);}
  void main(){
- vec2 p=(uv0-.5)*span;
+ vec2 p=(uv0-.5+shift)*span;
  vec3 ray=basis*normalize(vec3(p,-1.));
  float d=max(0.,length(cross(eye,ray))-1.);
  vec3 col=vec3(.014,.028,.068)+vec3(.026,.05,.097)*(1.-uv0.y);
@@ -123,7 +151,7 @@ export const sky = `
  float h=hash(floor(grid));
  col+=smoothstep(.975,1.,h)*exp(-dot(fract(grid)-.5,fract(grid)-.5)*75.)*(i==0?.45:.76);
  }
- col+=vec3(.02,.15,.36)*exp(-10.*d)+vec3(.12,.39,.73)*exp(-86.*d)+vec3(.37,.52,.62)*exp(-330.*d);
+ col+=vec3(.025,.12,.23)*exp(-14.*d)+vec3(.12,.3,.49)*exp(-122.*d)+vec3(.41,.6,.72)*exp(-380.*d);
  gl_FragColor=vec4(col,1.);
  }`;
 export const quad = `varying vec2 uv0; void main(){uv0=uv;gl_Position=vec4(position.xy,0.,1.);}`;
@@ -142,12 +170,18 @@ export function earth(texture: T.Texture, depth: T.Texture, data: Atlas) {
   palette.wrapS = T.RepeatWrapping;
   palette.anisotropy = 8;
   const shapes = vectorPaths(data.nations.map((n) => n.paths));
+  const mask = highlightMask(data.nations, shapes);
   const local = inset(data, shapes);
   const fills: string[] = [];
   const uniforms = {
+    highlight: { value: mask.texture },
+    highlightBounds: { value: mask.bounds },
+    strength: { value: 0 },
+    accent: { value: rgb("#fff") },
     detailMap: { value: local.texture },
     detailBounds: { value: local.bounds },
     zoomScale: { value: 1 },
+    gain: { value: 1 },
     world: { value: texture },
     atlas: { value: atlas },
     palette: { value: palette },
@@ -175,10 +209,12 @@ export function earth(texture: T.Texture, depth: T.Texture, data: Atlas) {
     g.boundingSphere = new T.Sphere(new T.Vector3(), 1.1);
     return { g, pos, mesh };
   }
-  const low = geometry(236, 120),
-    high = geometry(416, 200);
+  const high = geometry(416, 200),
+    small = geometry(236, 120);
+  let previousShape = "",
+    previousRelief: Provider | undefined;
   const object = new T.Mesh(
-    low.g,
+    high.g,
     new T.ShaderMaterial({
       vertexShader: vertex,
       fragmentShader: fragment,
@@ -189,20 +225,38 @@ export function earth(texture: T.Texture, depth: T.Texture, data: Atlas) {
   function update(
     o: Options,
     visited: string[],
+    highlights: string[],
+    strength: number,
     time: number,
     normal: T.Vector3,
     east: T.Vector3,
     up: T.Vector3,
     distance: number,
     relief: Provider,
-    quality: boolean,
+    short: number,
   ) {
     const t = o.theme;
-    const { g, pos, mesh } = quality ? high : low;
-    mesh.update(normal, east, up, distance, relief, t.relief);
-    object.geometry = g;
-    pos.needsUpdate = true;
-    g.computeVertexNormals();
+    uniforms.strength.value = strength;
+    uniforms.accent.value.copy(rgb(t.visited));
+    if (strength > 0) mask.update(highlights, normal, distance);
+    const { g, pos, mesh } = short < 540 ? small : high;
+    const shape = [
+      g.id,
+      ...normal.toArray(),
+      ...east.toArray(),
+      ...up.toArray(),
+      distance,
+      t.relief,
+    ].join();
+    if (previousShape !== shape || previousRelief !== relief) {
+      previousShape = shape;
+      previousRelief = relief;
+      uniforms.gain.value = t.relief;
+      mesh.update(normal, east, up, distance, relief, t.relief);
+      object.geometry = g;
+      pos.needsUpdate = true;
+      g.computeVertexNormals();
+    }
     uniforms.clock.value = time;
     for (const k of ["ocean", "land", "border"] as const)
       uniforms[k].value.copy(rgb(t[k]));
@@ -246,16 +300,7 @@ export function earth(texture: T.Texture, depth: T.Texture, data: Atlas) {
     }
     local.update(o, fills, normal, distance);
   }
-  const countries = document.createElement("canvas").getContext("2d")!;
-  function locate(p: Point) {
-    const x = (p.lon / 360 + 0.5) * 4096,
-      y = (0.5 - p.lat / 180) * 2048;
-    const found = shapes.findIndex((shape) =>
-      countries.isPointInPath(shape, x, y, "evenodd"),
-    );
-    const cc = data.nations[found]?.id;
-    return cc && /^[A-Z]{2}$/.test(cc) ? cc : "";
-  }
+  const locate = countryLookup(data.nations);
   return { object, uniforms, update, locate };
 }
 export const post = `
@@ -275,7 +320,7 @@ export const post = `
  for(int i=1;i<=12;i++){
  float a=float(i)*2.39996;
  vec2 disc=vec2(cos(a),sin(a))*sqrt(float(i));
- vec2 delta=disc*amount*.003+direction*blur*(float(i)-6.)*.002;
+ vec2 delta=disc*amount*.00155+direction*blur*(float(i)-6.)*.002;
  if(amount+blur>0.)sum+=texture2D(frame,uv+delta).rgb;
  if(bloom>0.)halo+=max(texture2D(frame,uv+disc*texel*2.).rgb-.78,0.);
  if(ao>0.){

@@ -17,7 +17,9 @@ import {
 import { earth, quad, sky, post, Relief } from "./earth";
 import { loadAtlas } from "./atlas";
 import { defaults, type Options, type Sources } from "./config";
-import { bends, cameraSpline, flightRadius } from "./travel";
+import { framing } from "./camera";
+import { bends, flightRadius } from "./travel";
+import { story } from "./story";
 import { vehicles } from "./vehicles";
 import { prepareTerrain, type Provider } from "./terrain";
 
@@ -39,6 +41,7 @@ export async function createStudio(canvas: HTMLCanvasElement) {
     if (!models.has(mode))
       models.set(mode, (await gltf.loadAsync("./" + mode + ".glb")).scene);
   }
+  const flags = new Map<string, HTMLImageElement>();
   const [world, depth, dem, atlas] = await Promise.all([
     loader.loadAsync("./earth.jpg"),
     loader.loadAsync("./depth.jpg"),
@@ -53,8 +56,8 @@ export async function createStudio(canvas: HTMLCanvasElement) {
   const terrain = new T.Scene(),
     scene = new T.Scene(),
     camera = new T.PerspectiveCamera(36, 1, 0.001, 8);
-  const sun = new T.DirectionalLight(0xfff6df, 2.4);
-  scene.add(sun, new T.HemisphereLight(0xfafcff, 0xe1ecff, 1.8));
+  const sun = new T.DirectionalLight(0xffedcd, 2.65);
+  scene.add(sun, new T.HemisphereLight(0xe0f3ff, 0x9eb7e0, 1.92));
   const back = new T.Mesh(
     new T.PlaneGeometry(2, 2),
     new T.ShaderMaterial({
@@ -64,6 +67,7 @@ export async function createStudio(canvas: HTMLCanvasElement) {
       depthTest: false,
       uniforms: {
         eye: { value: camera.position },
+        shift: { value: new T.Vector2() },
         span: { value: new T.Vector2() },
         basis: { value: new T.Matrix3() },
       },
@@ -133,10 +137,8 @@ export async function createStudio(canvas: HTMLCanvasElement) {
   );
   shadow.renderOrder = -1;
   scene.add(shadow);
-  let model: T.Group | undefined,
-    quality = false;
-  function resize(w: number, h: number, high = false) {
-    quality = high;
+  let model: T.Group | undefined;
+  function resize(w: number, h: number) {
     if (ink.width === w && ink.height === h && canvas.width === w) return;
     renderer.setSize(w, h, false);
     target.setSize(w, h);
@@ -154,6 +156,7 @@ export async function createStudio(canvas: HTMLCanvasElement) {
     width: number,
     opacity: number,
     dashed = false,
+    farSide = false,
   ) {
     if (points.length < 2) return;
     let l = lines[lineIndex];
@@ -169,6 +172,8 @@ export async function createStudio(canvas: HTMLCanvasElement) {
     l.visible = true;
     l.renderOrder = lineIndex++ * 0.001;
     const m = l.material;
+    m.depthFunc = farSide ? T.GreaterDepth : T.LessEqualDepth;
+    m.toneMapped = false;
     m.color.set(color);
     m.linewidth = width;
     m.opacity = opacity;
@@ -209,6 +214,19 @@ export async function createStudio(canvas: HTMLCanvasElement) {
     const errors = [];
     await Promise.all(
       [...new Set(film.legs.map((l) => l.b.mode))].map(loadModel),
+    );
+    await Promise.all(
+      film.countries.map(async (cc) => {
+        if (flags.has(cc) || !/^[A-Z]{2}$/.test(cc)) return;
+        const flag = new Image();
+        flag.src = "./flags/" + cc.toLowerCase() + ".svg";
+        try {
+          await flag.decode();
+          flags.set(cc, flag);
+        } catch {
+          /* Display its ISO code if flag art is unavailable. */
+        }
+      }),
     );
     const imageURL = s.imagery.replace("{key}", encodeURIComponent(s.key));
     if (imagery !== imageURL) {
@@ -252,7 +270,6 @@ export async function createStudio(canvas: HTMLCanvasElement) {
     }
     return errors;
   }
-  const cameraPaths = new WeakMap<Film["legs"][number], T.CatmullRomCurve3>();
   const turns = new WeakMap<Film["legs"][number], Map<number, number[]>>();
   function draw(
     film: Film,
@@ -261,40 +278,26 @@ export async function createStudio(canvas: HTMLCanvasElement) {
     cities: City[] = [],
     orbit?: { lat: number; lon: number; distance: number },
   ) {
-    const { leg, normal, i, progress, u } = film.frame(time);
+    const state = film.frame(time);
+    const { leg, normal, i, progress, overview } = state;
     const { width: w, height: h } = ink,
       short = Math.min(w, h);
     const spec = vehicles[leg?.b.mode ?? "plane"],
       theme = o.theme;
     const surface = (p: V) =>
       p.clone().multiplyScalar(1 + relief.sample(geo(p)) * theme.relief);
-    const height = clamp(
-      ((leg?.route.km ?? 6000) / 3900) * spec.camera,
-      0.004,
-      leg?.air ? 2.3 : 0.032,
+    const view = framing(
+      film,
+      time,
+      camera.aspect,
+      o.zoom,
+      o.pitch,
+      o.rotation,
     );
-    const fly = ease(u / 0.39) * ease((1 - u) / 0.39);
-    const open = i === 0 ? 1 - ease(u / 0.28) : 0,
-      close = i === film.legs.length - 1 ? ease((u - 0.71) / 0.29) : 0;
-    const stopHeight = (index: number) =>
-      Math.min(
-        0.33,
-        ...film.legs
-          .slice(Math.max(0, index - 1), index + 1)
-          .map((l) => clamp(l.route.km / 8500, 0.004, l.air ? 0.33 : 0.018)),
-      );
-    const rise = Math.exp(
-      mix(Math.log(stopHeight(i + (u > 0.5 ? 1 : 0))), Math.log(height), fly),
-    );
-    const distance =
-      orbit?.distance ??
-      (leg
-        ? Math.exp(mix(Math.log(rise), Math.log(1.55), Math.max(open, close))) /
-          Math.min(1, camera.aspect ** 0.72) /
-          o.zoom
-        : 1.55);
+    const distance = orbit?.distance ?? view.distance;
+    const { fly } = view;
     const arcSize =
-      Math.min(0.13, (leg?.route.km ?? 0) / 35000, distance * 0.15) *
+      Math.min(0.13, (leg?.route.km ?? 0) / 35000) *
       o.altitude *
       (leg?.b.mode === "helicopter" ? 0.35 : 1);
     const origin = leg ? surface(leg.route.at(0)).length() : 1;
@@ -308,58 +311,21 @@ export async function createStudio(canvas: HTMLCanvasElement) {
       return p.multiplyScalar(radius);
     }
     const vehicle = leg ? along(progress) : normal;
-    const center = orbit ? unit(orbit) : normal.clone();
-    if (!orbit)
-      center.applyAxisAngle(new V(0, 1, 0), o.rotation * rad * (close - open));
-    let east = new V().crossVectors(new V(0, 1, 0), center).normalize();
-    if (!orbit && leg?.air) {
-      // Transport east along the geodesic, then blend out the accumulated roll at arrival.
-      const a = unit(leg.a),
-        b = unit(leg.b),
-        axis = leg.route.segments[0].axis;
-      const start = new V().crossVectors(new V(0, 1, 0), a).normalize();
-      const end = start.clone().applyAxisAngle(axis, leg.route.km / 6371);
-      const target = new V().crossVectors(new V(0, 1, 0), b).normalize();
-      const turn = Math.atan2(
-        end.clone().cross(target).dot(b),
-        target.dot(end),
-      );
-      east = start
-        .applyAxisAngle(axis, (progress * leg.route.km) / 6371)
-        .applyAxisAngle(normal, turn * ease(progress))
-        .applyAxisAngle(new V(0, 1, 0), o.rotation * rad * (close - open));
-    }
+    const center = orbit ? unit(orbit) : view.center;
+    const east = orbit
+      ? new V().crossVectors(new V(0, 1, 0), center).normalize()
+      : view.east;
     const up = center.clone().cross(east);
-    const pitch = orbit
-      ? 0
-      : clamp(
-          (mix(0.57, leg?.air ? 0.625 : 0.88, fly) +
-            open * 0.14 -
-            close * 0.1) *
-            o.pitch,
-          0,
-          1.16,
-        );
+    const pitch = orbit ? 0 : view.pitch;
     const offset = center
       .clone()
       .multiplyScalar(Math.cos(pitch))
       .addScaledVector(up, -Math.sin(pitch));
     const focus = surface(center);
-    if (leg && !orbit) {
-      if (!cameraPaths.has(leg)) cameraPaths.set(leg, cameraSpline(leg));
-      const path = cameraPaths.get(leg)!;
-      const look = clamp(
-        (distance * 0.025 * 6371) / Math.max(0.1, leg.route.km),
-        0,
-        0.025,
-      );
-      const aim = path
-        .getPoint(clamp(progress + look * Math.sin(progress * Math.PI)))
-        .normalize();
-      const lead = aim.sub(normal).clampLength(0, distance * 0.032);
-      if (leg.air) focus.setLength(mix(origin, destination, progress));
-      focus.addScaledVector(lead, fly);
-    }
+    const shiftX = orbit ? 0 : view.shiftX,
+      shiftY = orbit ? 0 : view.shiftY;
+    camera.setViewOffset(w, h, w * shiftX, h * shiftY, w, h);
+    back.material.uniforms.shift.value.set(shiftX, -shiftY);
     camera.position.copy(focus).addScaledVector(offset, distance);
     camera.up.copy(up).applyAxisAngle(offset, orbit ? 0 : -0.13 * fly);
     camera.near = distance * 0.04;
@@ -379,13 +345,19 @@ export async function createStudio(canvas: HTMLCanvasElement) {
     map.update(
       o,
       film.stops.slice(0, i + 1 + Number(progress >= 1)).map((s) => s.cc),
+      overview > 0 ? film.countries : [state.highlight],
+      orbit
+        ? 0
+        : overview > 0
+          ? ease((overview - 1.6) / 1.25)
+          : state.intensity,
       time,
       center,
       east,
       up,
       distance,
       relief,
-      quality,
+      short,
     );
     for (const k of [
       "focus",
@@ -397,8 +369,10 @@ export async function createStudio(canvas: HTMLCanvasElement) {
     ] as const)
       effects[k].value = theme[k];
     const scale = (span * vehicle.distanceTo(camera.position) * short) / h;
+    effects.direction.value.set(0, 0);
     if (model) scene.remove(model);
-    model = leg && !orbit ? models.get(leg.b.mode) : undefined;
+    model =
+      leg && !orbit && state.scale > 0 ? models.get(leg.b.mode) : undefined;
     shadow.visible = !!model;
     if (model) {
       scene.add(model);
@@ -414,37 +388,24 @@ export async function createStudio(canvas: HTMLCanvasElement) {
       model.quaternion
         .copy(attitude(before.lengthSq() ? before : after, normal, bank))
         .slerp(attitude(after.lengthSq() ? after : before, normal, bank), 0.5);
-      // Use both halves of a stop to turn onto the next leg. At the join, either
-      // adjacent frame computes the same midpoint quaternion, even for round trips.
-      const joining = u < 0.09 ? i - 1 : u > 0.91 ? i : -1;
-      let transition = 1;
-      if (joining >= 0 && joining + 1 < film.legs.length) {
-        const incoming = film.legs[joining],
-          outgoing = film.legs[joining + 1];
-        const phase = i === joining ? (u - 0.91) / 0.18 : 0.5 + u / 0.18;
-        if (incoming.b.mode === outgoing.b.mode) {
-          const d0 = normal
-            .clone()
-            .sub(incoming.route.at(0.9998))
-            .projectOnPlane(normal);
-          const d1 = outgoing.route
-            .at(0.0002)
-            .sub(normal)
-            .projectOnPlane(normal);
-          const turn = attitude(d0, normal).slerp(
-            attitude(d1, normal),
-            ease(phase),
-          );
-          model.quaternion.slerp(turn, ease(Math.min(phase, 1 - phase) * 5));
-        } else transition = ease(Math.abs(phase - 0.5) * 2);
-      }
-      const size = spec.length * scale * o.scale * transition;
+      const transition = state.scale;
+      const size = 1.14 * spec.length * scale * o.scale * transition;
       model.position
         .copy(vehicle)
-        .addScaledVector(normal, leg.air ? size * 0.065 : size * 0.003);
+        .addScaledVector(normal, leg.air ? size * 0.078 : size * 0.003);
       model.scale.setScalar(size);
+      // Move the miniature along its viewing ray and shrink by the same
+      // factor. Its footprint stays put, but ridges cannot cut off the wheels.
+      if (!leg.air) {
+        model.position.lerp(camera.position, 0.085);
+        model.scale.multiplyScalar(0.915);
+      }
       const phase = progress * leg.seconds * o.pace * 2 * Math.PI;
       model.traverse((obj) => {
+        if (obj instanceof T.Mesh) {
+          obj.material.opacity = state.opacity;
+          obj.material.transparent = state.opacity < 1;
+        }
         if (obj instanceof T.Mesh && obj.material.name === "paint")
           obj.material.color.set(o.paint);
         if (obj.name === "rotor")
@@ -476,13 +437,18 @@ export async function createStudio(canvas: HTMLCanvasElement) {
           new T.Quaternion().setFromAxisAngle(new V(1, 0, 0), -Math.PI / 2),
         );
       shadow.scale.set(size * 1.35, size * (leg.air ? 1.1 : 0.7), 1);
+      if (!leg.air) {
+        shadow.position.lerp(camera.position, 0.025);
+        shadow.scale.multiplyScalar(0.975);
+      }
       shadow.material.uniforms.strength.value =
-        spec.shadow * (leg.air ? 0.6 : 1);
+        spec.shadow * state.opacity * (leg.air ? 0.84 : 1);
       const dir = after.clone().add(before).normalize();
       effects.direction.value.set(dir.dot(east), dir.dot(up));
     }
     lineIndex = 0;
     if (leg) {
+      const completed = !!orbit || overview > 0;
       let corners: number[] = [];
       if (!leg.air && leg.route.segments.length > 1) {
         const bucket = Math.round(Math.log2(distance / short));
@@ -491,59 +457,104 @@ export async function createStudio(canvas: HTMLCanvasElement) {
         if (!lod.has(bucket)) lod.set(bucket, bends(leg, 2 ** bucket * 0.35));
         corners = lod.get(bucket)!;
       }
+      // Preserve the projected path while separating its depth from the
+      // interpolated terrain mesh. Never bring a far-side path through Earth.
+      const ribbon = (p: V) => {
+        if (p.dot(camera.position) > p.lengthSq())
+          p.lerp(camera.position, 0.032 * (1 - ease(distance / 0.36)));
+        return p;
+      };
       const points = (a: number, b: number, count: number) => {
         const samples = Array.from({ length: count + 1 }, (_, k) =>
           mix(a, b, k / count),
         );
         if (corners.length)
           samples.push(...corners.filter((t) => t > a && t < b));
-        return samples.sort((x, y) => x - y).map(along);
+        const path = samples.sort((x, y) => x - y).map(along);
+        if (leg.air) return path;
+        // Smooth relief across the width of the stroke while retaining the
+        // exact horizontal position of every switchback and both endpoints.
+        const heights = path.map((p) => p.length());
+        for (let j = 1; j < path.length - 1; j++) {
+          const r = Math.min(j, path.length - j - 1, 4);
+          let sum = 0;
+          for (let k = -r; k <= r; k++)
+            sum += heights[j + k] * (r + 1 - Math.abs(k));
+          path[j].setLength(sum / (r + 1) ** 2);
+        }
+        return path.map(ribbon);
       };
       // Keep completed legs in the same scene as the active subject.
-      if (i > 0 || orbit) {
+      if (i > 0 || completed) {
         const history: V[] = [];
         for (const previous of film.legs.slice(
           0,
-          orbit ? film.legs.length : i,
+          completed ? film.legs.length : i,
         )) {
           const count = clamp(Math.round(previous.route.km / 70), 24, 288);
           for (let k = 0; k <= count; k++) {
             const t = k / count,
               n = previous.route.at(t);
-            history.push(
-              surface(n).addScaledVector(
-                n,
-                previous.air
-                  ? Math.sin(Math.PI * t) *
-                      Math.min(0.13, previous.route.km / 35000) *
-                      o.altitude
-                  : distance * 0.00065,
-              ),
+            const point = surface(n).addScaledVector(
+              n,
+              previous.air
+                ? Math.sin(Math.PI * t) ** 1.25 *
+                    Math.min(0.13, previous.route.km / 35000) *
+                    (previous.b.mode === "helicopter" ? 0.35 : 1) *
+                    o.altitude
+                : distance * 0.00065,
             );
+            history.push(previous.air ? point : ribbon(point));
           }
         }
-        line(history, theme.route, short * 0.004, 0.68);
+        const bright = orbit ? 1 : ease(overview / 0.7);
+        // Trace the hidden portions through the globe for round-the-world trips.
+        if (
+          overview > 2 &&
+          film.destinations.some((p) => unit(p).dot(camera.position) < 1)
+        )
+          line(
+            history,
+            theme.route,
+            short * 0.005,
+            ease(overview - 2),
+            true,
+            true,
+          );
+        line(history, "#562609", short * (0.008 + 0.005 * bright), 0.42);
+        line(
+          history,
+          theme.route,
+          short * (0.006 + 0.004 * bright),
+          0.61 + 0.39 * bright,
+        );
       }
       const resolution = leg.air
         ? 144
-        : clamp(leg.route.segments.length * 3, 256, quality ? 8192 : 4096);
+        : clamp(leg.route.segments.length * 3, 256, 8192);
       const pts = points(0, progress, resolution);
-      if (!orbit && progress > 0) {
-        if (theme.bloom)
-          line(pts, theme.route, short * 0.021, theme.bloom * 0.52);
-        line(pts, "#542308", short * 0.011, 0.48);
-        line(pts, theme.route, short * 0.0075, 1);
-        line(pts, "#ffe9ac", short * 0.002, 0.76);
+      if (!completed && progress > 0) {
+        line(pts, "#522709", short * 0.014, 0.53);
+        line(pts, theme.route, short * 0.0105, 0.86);
+        const head = points(progress * 0.78, progress, 36);
+        line(head, theme.route, short * 0.011, 1);
+        line(head, "#ffecac", short * 0.003, 0.92);
+        line(
+          points(progress * 0.998, progress, 2),
+          "#fff5ce",
+          short * 0.016,
+          1,
+        );
       }
       if (!orbit && progress < 1)
         line(
           points(progress, 1, resolution),
           "#ffffff",
           short * 0.004,
-          0.9,
+          0.58,
           true,
         );
-      if (o.contrails && leg.air && progress > 0.03 && !orbit) {
+      if (o.contrails && leg.air && progress > 0.03 && progress < 1 && !orbit) {
         const tail = points(Math.max(0, progress - 0.12), progress, 26);
         const side = leg.route.segments[0].axis;
         for (const sign of [-1, 1])
@@ -581,9 +592,18 @@ export async function createStudio(canvas: HTMLCanvasElement) {
       }
       ctx.restore();
     }
-    const occupied: number[][] = [];
-    const subject = model?.position.clone().project(camera);
-    function label(stop: City, pin: boolean, nation = false) {
+    const occupied = story(
+      ctx,
+      film,
+      state,
+      time,
+      o,
+      camera,
+      surface,
+      flags,
+      !!orbit,
+    );
+    function label(stop: City, nation = false) {
       const n = unit(stop);
       if (n.dot(camera.position) <= surface(n).length()) return;
       const q = surface(n).project(camera);
@@ -596,77 +616,31 @@ export async function createStudio(canvas: HTMLCanvasElement) {
       ctx.shadowBlur = 7 * m;
       ctx.shadowColor = "#081424aa";
       const fade = ease(Math.min(x, w - x, y, h - y) / (25 * m));
-      if (pin) {
-        ctx.globalAlpha =
-          fade *
-          (subject
-            ? ease(
-                (Math.hypot((q.x - subject.x) * w, (q.y - subject.y) * h) /
-                  short -
-                  0.042) /
-                  0.13,
-              )
-            : 1);
-        ctx.fillStyle = theme.route;
-        ctx.strokeStyle = "white";
-        ctx.lineWidth = 3.5;
-        ctx.beginPath();
-        ctx.arc(0, 0, 9, 0, 2 * Math.PI);
-        ctx.fill();
-        ctx.stroke();
-        ctx.shadowColor = "transparent";
-        ctx.fill();
-        ctx.beginPath();
-        ctx.arc(0, 0, 16, 0, 2 * Math.PI);
-        ctx.lineWidth = 1.4;
-        ctx.strokeStyle = "#ffffffaa";
-        ctx.stroke();
-      }
       ctx.font =
-        (pin ? "800 30px" : nation ? "700 16px" : "600 15px") +
-        ' "Manrope Variable",Arial';
+        (nation ? "700 16px" : "600 15px") + ' "Manrope Variable",Arial';
       ctx.textAlign = "center";
       ctx.fillStyle = theme.labels;
       const name = nation ? stop.name.toUpperCase() : stop.name;
-      const above = pin ? 1 - ease(((h - y) / m - 68) / 35) : 0;
-      const y0 = pin ? (above > 0.5 ? -31 : 57) : 0;
       const width = Math.min(300, ctx.measureText(name).width);
       const xx = clamp(x, (width / 2 + 6) * m, w - (width / 2 + 6) * m);
       if (
         !occupied.some(
           ([a, b, c]) =>
             Math.abs(a - xx) < ((c + width + 12) * m) / 2 &&
-            Math.abs(b - y - y0 * m) < 34 * m,
+            Math.abs(b - y) < 40 * m,
         )
       ) {
-        occupied.push([xx, y + y0 * m, width]);
+        occupied.push([xx, y, width]);
         ctx.shadowOffsetY = 2 * m;
-        ctx.shadowColor = theme.style === 4 ? "#ffffff" : "#091628";
-        const paint = (offset: number, strength: number) => {
-          if (!strength) return;
-          ctx.globalAlpha = fade * strength;
-          ctx.fillText(name, (xx - x) / m, offset, 300);
-          if (pin) ctx.fillText(name, (xx - x) / m, offset, 300);
-        };
-        if (pin) {
-          paint(-31, above);
-          paint(57, 1 - above);
-        } else paint(0, 0.78);
+        ctx.globalAlpha = fade * 0.78;
+        ctx.fillText(name, (xx - x) / m, 0, 300);
       }
       ctx.restore();
     }
-    // Resolve collisions in favor of the stop we're approaching.
-    const pins =
-      leg && !orbit
-        ? progress > 0.5
-          ? [leg.b, leg.a]
-          : [leg.a, leg.b]
-        : film.stops;
-    for (const s of pins) label(s, true);
-    if (o.nations)
+    if (o.nations && !overview)
       for (const s of atlas.nations)
-        if (s.rank <= 3 || distance < 0.75) label(s, false, true);
-    if (o.cities)
+        if (s.rank <= 3 || distance < 0.75) label(s, true);
+    if (o.cities && !overview)
       for (const s of cities.slice(0, distance > 0.5 ? 65 : 1200))
         label(s, false);
     overlay.needsUpdate = true;

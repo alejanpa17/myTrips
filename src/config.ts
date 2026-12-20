@@ -1,8 +1,10 @@
 import themes from "./themes.json";
-import { sample, type Stop } from "./timeline";
+import { defaultTiming, sample, type Stop } from "./timeline";
 export { themes };
 export const defaults = {
   theme: themes[0],
+  miles: false,
+  highlight: defaultTiming,
   countries: {} as Record<string, string>,
   borders: true,
   admin: false,

@@ -16,6 +16,7 @@ const inputs = {
 };
 for (const [file, layer] of Object.entries({
   countries: "admin_0_countries",
+  units: "admin_0_map_units",
   admin: "admin_1_states_provinces_lines",
   rivers: "rivers_lake_centerlines",
   lakes: "lakes",

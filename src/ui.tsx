@@ -19,7 +19,14 @@ import {
   ArrowUp,
   ArrowDown,
 } from "lucide-react";
-import { type Film, type Point, type Stop, flying } from "./timeline";
+import {
+  formatUnits,
+  distanceUnits,
+  type Film,
+  type Point,
+  type Stop,
+  flying,
+} from "./timeline";
 import {
   country,
   lookup,
@@ -35,7 +42,7 @@ import { vehicles } from "./vehicles";
 import { change, useStore } from "./store";
 
 export type DB = ReturnType<typeof lookup>;
-export const km = (n: number) => Math.round(n).toLocaleString("en-US") + " km";
+
 export function Icon({
   title,
   children,
@@ -143,6 +150,8 @@ export const RoutePanel = memo(function RoutePanel({
   locate?: (p: Point) => string;
 }) {
   const { stops, legs } = film;
+  const miles = useStore((s) => s.trip.options.miles);
+  const km = (n: number) => formatUnits(distanceUnits(n, miles), miles);
   const settings = useStore((s) => s.settings);
   const [panel, set] = useState(""),
     [idx, index] = useState(0),
@@ -317,7 +326,7 @@ export const RoutePanel = memo(function RoutePanel({
                 <button
                   className="place"
                   title={p.lat + ", " + p.lon}
-                  onClick={() => seek(leg ? leg.start + leg.seconds * 0.92 : 0)}
+                  onClick={() => seek(leg ? leg.landing + 0.8 : 0)}
                 >
                   <Flag key={p.cc} cc={p.cc} />
                   <div className="min-w-0">
