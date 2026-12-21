@@ -1,5 +1,6 @@
 import {
   defaults,
+  minLegRange,
   project,
   restoreOptions,
   themes,
@@ -64,7 +65,11 @@ function fields<T extends object>(shape: T, data: unknown): T {
   return result;
 }
 function cleanOptions(data: Options) {
-  const o = fields(defaults, data);
+  // Version 1 projects created before the title was editable omit this field.
+  const o = fields(defaults, {
+    ...data,
+    overviewTitle: data?.overviewTitle ?? defaults.overviewTitle,
+  });
   check(Number.isInteger(data.theme?.style) && themes[data.theme.style]);
   o.theme = fields(themes[data.theme.style], data.theme);
   o.highlight = fields(defaults.highlight, data.highlight);
@@ -75,11 +80,11 @@ function cleanOptions(data: Options) {
   );
   check(
     o.pace > 0 &&
-      o.minLeg >= 1 &&
+      o.minLeg >= minLegRange.min &&
       o.maxLeg >= o.minLeg &&
       o.maxLeg <= 16 &&
       o.intro >= 0 &&
-      o.outro > 0 &&
+      o.outro >= 0 &&
       o.transition >= 0.1 &&
       o.vehicleFade > 0,
   );

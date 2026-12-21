@@ -1,12 +1,31 @@
-import { type Point, type Stop, clamp } from "./timeline";
+import type { Point, Stop } from "./timeline";
 
-type Row = [string, string, number, number, string, string, string];
-export type Place = Stop & { description?: string };
+export type Place = Stop & {
+  kind: "City" | "Airport" | "Country" | "Coordinates" | "Online";
+  description?: string;
+  capital?: string;
+  iata?: string;
+  icao?: string;
+  region?: string;
+  area?: string;
+  population?: number;
+};
+export function stopOf(p: Place): Stop {
+  const { name, cc, lat, lon, code, mode } = p;
+  return {
+    name: p.capital || name,
+    cc,
+    lat,
+    lon,
+    mode,
+    ...(code ? { code } : {}),
+  };
+}
 export const region = new Intl.DisplayNames(["en"], { type: "region" });
 export function country(cc: string) {
   return /^[A-Z]{2}$/.test(cc) ? (region.of(cc) ?? cc) : "Custom location";
 }
-function fold(value: string) {
+export function fold(value: string) {
   return value
     .toLowerCase()
     .normalize("NFD")
@@ -20,67 +39,6 @@ export function valid(p: Point) {
     Math.abs(p.lat) <= 90 &&
     Math.abs(p.lon) <= 180
   );
-}
-export function lookup(rows: Row[]) {
-  const index = rows.map(([name, cc, lat, lon, iata, icao, alt]) => {
-    const place: Place = {
-      name,
-      cc,
-      lat,
-      lon,
-      code: iata || icao,
-      description: icao || iata ? alt : undefined,
-      mode: "plane",
-    };
-    return {
-      place,
-      name: fold(name),
-      codes: [iata.toLowerCase(), icao.toLowerCase()],
-      alt: fold(alt),
-    };
-  });
-  const cities = index.filter((r) => !r.place.code).map((r) => r.place);
-  const direct = new Map<string, Place[]>();
-  const recent = new Map<string, Place[]>();
-  for (const { codes, place } of index)
-    for (const code of codes)
-      if (code) direct.set(code, [...(direct.get(code) ?? []), place]);
-  function find(value: string): Place[] {
-    const q = fold(value);
-    if (!q) return [];
-    const coords = q.match(/^(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)$/);
-    if (coords) {
-      const p = {
-        lat: +coords[1],
-        lon: +coords[2],
-        name: value,
-        cc: "",
-        mode: "plane",
-      };
-      return valid(p) ? [p] : [];
-    }
-    const cached = recent.get(q);
-    if (cached) return cached;
-    const exact = direct.get(q);
-    const bucket: Place[][] = [exact ?? [], [], [], [], []];
-    for (const { name, alt, place, codes } of index) {
-      if (codes.includes(q)) continue;
-      if (
-        name === q ||
-        (!place.code && alt.includes(q) && alt.split(",").includes(q))
-      )
-        bucket[place.code ? 2 : 1].push(place);
-      else if (name.startsWith(q) || codes.some((c) => c.startsWith(q)))
-        bucket[3].push(place);
-      else if (q.length > 2 && (alt.includes(q) || name.includes(q)))
-        bucket[4].push(place);
-    }
-    const result = bucket.flat().slice(0, 20);
-    if (recent.size > 1024) recent.clear();
-    recent.set(q, result);
-    return result;
-  }
-  return { find, cities };
 }
 export const split = (text: string) =>
   text
@@ -101,7 +59,11 @@ export function reverse(stops: Stop[]) {
 }
 export function reorder(stops: Stop[], from: number, to: number) {
   const result = stops.slice();
-  result.splice(clamp(to, 0, stops.length - 1), 0, ...result.splice(from, 1));
+  result.splice(
+    Math.min(stops.length - 1, Math.max(0, to)),
+    0,
+    ...result.splice(from, 1),
+  );
   return result.map((s, i) =>
     (s.track || s.pathSource) && stops[stops.indexOf(s) - 1] !== result[i - 1]
       ? { ...s, track: undefined, pathSource: undefined }

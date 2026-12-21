@@ -15,10 +15,23 @@ writeFileSync(
   "dist/sw.js",
   `
 const prefix='travel-wrapped-'+self.registration.scope+'-'
-const key=prefix+'${key}',files=${JSON.stringify(files)}
+const key=prefix+'${key}',files=${JSON.stringify(files.filter((f) => !f.startsWith("./villages/")))}
+// The first page may start indexing as soon as these three responses are
+// cached, while installation of map tiles, textures and flags continues.
+const directory=['./places.json','./cities.tsv.gz','./airports.json.gz']
+const assets=files.filter(f=>!directory.includes(f))
+let directoryReady
+self.addEventListener('message',event=>{
+ if(event.data==='directory'&&event.ports[0]){
+  event.waitUntil(Promise.resolve(directoryReady).then(()=>event.ports[0].postMessage(key)))
+ }
+})
 self.addEventListener('install',event=>event.waitUntil((async()=>{
- const store=await caches.open(key)
- for(let i=0;i<files.length;i+=18)await store.addAll(files.slice(i,i+18).map(file=>new Request(file,{cache:'reload'})))
+ const store=caches.open(key)
+ const add=async batch=>(await store).addAll(batch.map(file=>new Request(file,{cache:'reload'})))
+ directoryReady=add(directory)
+ await directoryReady
+ for(let i=0;i<assets.length;i+=18)await add(assets.slice(i,i+18))
  await self.skipWaiting()
 })()))
 self.addEventListener('activate',event=>event.waitUntil((async()=>{
@@ -30,7 +43,12 @@ self.addEventListener('fetch',event=>{
  event.respondWith((async()=>{
  const store=await caches.open(key)
  const hit=await store.match(event.request.mode==='navigate'&&new URL(event.request.url).pathname.endsWith('/')?'./index.html':event.request,{ignoreVary:true})
- return hit||fetch(event.request)
+ if(hit)return hit
+ const response=await fetch(event.request)
+ if(response.ok&&event.request.url.startsWith(self.registration.scope+"villages/")){
+  await store.put(event.request,response.clone()).catch(()=>{})
+ }
+ return response
  })())
 })
 `,

@@ -2,7 +2,6 @@ import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   X,
   ChevronDown,
-  Search,
   Check,
   Crosshair,
   Plus,
@@ -13,7 +12,6 @@ import {
   ArrowDownUp,
   Ellipsis,
   ArrowRight,
-  Globe2,
   Trash2,
   Copy,
   CornerDownLeft,
@@ -30,7 +28,7 @@ import {
 } from "./timeline";
 import {
   country,
-  lookup,
+  stopOf,
   type Place,
   reverse,
   split,
@@ -47,7 +45,8 @@ import {
   type RouteFormat,
 } from "./routeFile";
 
-export type DB = ReturnType<typeof lookup>;
+import type { DB } from "./directory";
+import { DestinationSearch, optionName, Flag } from "./DestinationSearch";
 
 export function Icon({
   title,
@@ -111,35 +110,6 @@ export function Modal({
     </dialog>
   );
 }
-export function Flag({ cc }: { cc: string }) {
-  const [failed, set] = useState(false);
-  return cc && !failed ? (
-    <img
-      className="flag"
-      alt={cc}
-      onError={() => set(true)}
-      src={"./flags/" + cc.toLowerCase() + ".svg"}
-    />
-  ) : (
-    <Globe2 />
-  );
-}
-function Result({ p }: { p: Place }) {
-  return (
-    <>
-      <Flag cc={p.cc} />
-      <div className="grow text-left">
-        <strong>
-          {p.name} {p.code}
-        </strong>
-        <small>
-          {p.description ?? country(p.cc)} · {p.lat.toFixed(3)},{" "}
-          {p.lon.toFixed(3)}
-        </small>
-      </div>
-    </>
-  );
-}
 export const RoutePanel = memo(function RoutePanel({
   film,
   canExport,
@@ -176,7 +146,6 @@ export const RoutePanel = memo(function RoutePanel({
     [error, fail] = useState("");
   const upload = useRef<HTMLInputElement>(null);
   const tokens = panel === "Paste route" ? split(q) : [];
-  const results = panel === "Add destination" && q.trim() ? db?.find(q) : [];
   const enrich = (p: Stop) => (p.cc || !locate ? p : { ...p, cc: locate(p) });
   function open(action: string, i = stops.length) {
     set(action);
@@ -216,34 +185,12 @@ export const RoutePanel = memo(function RoutePanel({
     });
     set("");
   }
-  async function online() {
+  function review() {
     wait(true);
-    try {
-      const url = settings.search
-        .replace("{q}", encodeURIComponent(q))
-        .replace("{key}", encodeURIComponent(settings.key));
-      const rows = await (
-        await fetch(url, {
-          signal: AbortSignal.timeout(9000),
-          referrerPolicy: "no-referrer",
-        })
-      ).json();
-      const items = rows
-        .map((r: { display_name: string; lat: string; lon: string }) => ({
-          name: r.display_name.split(",")[0],
-          lat: +r.lat,
-          lon: +r.lon,
-          cc: "",
-          mode: "plane",
-        }))
-        .filter(valid);
-      if (!items.length) throw Error();
-      choose([items]);
-    } catch {
-      fail("Online search unavailable. Local matches are still available.");
-    } finally {
+    db!.search(tokens, stops[idx - 1], true, (lists) => {
+      choose(lists);
       wait(false);
-    }
+    });
   }
   return (
     <>
@@ -456,46 +403,21 @@ export const RoutePanel = memo(function RoutePanel({
             </>
           )}
           {panel === "Add destination" && (
-            <>
-              <label className="search">
-                <Search size={18} />
-                <input
-                  autoFocus
-                  placeholder="City, airport, IATA or lat, lon"
-                  value={q}
-                  onChange={(e) => {
-                    query(e.target.value);
-                    choose([]);
-                  }}
-                />
-              </label>
-              {settings.search && q && (
-                <button className="secondary" disabled={busy} onClick={online}>
-                  Search online for “{q}”
-                </button>
-              )}
-              <div className="results">
-                {(choices[0] ?? results)?.map((p, i) => (
-                  <button key={i} onClick={() => insert([p])}>
-                    <Result p={p} />
-                    <Plus size={16} />
-                  </button>
-                ))}
-              </div>
-              {!results?.length && (
-                <p>
-                  {db
-                    ? q
-                      ? "No local match. Try a nearby city or coordinates."
-                      : "Search the offline city and airport directory."
-                    : "Loading offline directory…"}
-                </p>
-              )}
-            </>
+            <DestinationSearch
+              db={db}
+              previous={stops[idx - 1]}
+              settings={settings}
+              add={(p) => insert([p])}
+              pick={() => {
+                set("");
+                pick();
+              }}
+            />
           )}
           {panel === "Paste route" && (
             <>
               <textarea
+                readOnly={busy}
                 autoFocus
                 value={q}
                 onChange={(e) => {
@@ -511,6 +433,11 @@ export const RoutePanel = memo(function RoutePanel({
               {choices.map((list, i) => (
                 <label key={i} className="field">
                   {tokens[i]}
+                  {list.length > 1 && (
+                    <small>
+                      Confirm the destination or choose a different match
+                    </small>
+                  )}
                   {list.length ? (
                     <select
                       value={0}
@@ -523,13 +450,15 @@ export const RoutePanel = memo(function RoutePanel({
                     >
                       {list.map((p, k) => (
                         <option key={k} value={k}>
-                          {p.name} {p.code} · {country(p.cc)} (
-                          {p.lat.toFixed(2)}, {p.lon.toFixed(2)})
+                          {optionName(p)} ({p.lat.toFixed(2)},{" "}
+                          {p.lon.toFixed(2)})
                         </option>
                       ))}
                     </select>
                   ) : (
-                    <strong>No match</strong>
+                    <strong>
+                      No match. Check the spelling or use coordinates.
+                    </strong>
                   )}
                 </label>
               ))}
@@ -537,15 +466,15 @@ export const RoutePanel = memo(function RoutePanel({
                 <button
                   className="primary"
                   disabled={choices.some((a) => !a.length)}
-                  onClick={() => insert(choices.map((c) => c[0]))}
+                  onClick={() => insert(choices.map((c) => stopOf(c[0])))}
                 >
                   Add {choices.length} stops
                 </button>
               ) : (
                 <button
                   className="primary"
-                  disabled={!db || !tokens.length}
-                  onClick={() => choose(tokens.map((v) => db!.find(v)))}
+                  disabled={!db || busy || !tokens.length}
+                  onClick={review}
                 >
                   Review route
                   <ArrowRight />

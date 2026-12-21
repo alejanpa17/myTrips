@@ -72,7 +72,7 @@ test("first visits and per-leg counts survive arbitrary seeks and a repeated arr
   expect(film.destinations).toHaveLength(3);
   expect(film.frame(0.9).highlight).toBe("ES");
   expect(film.frame(film.duration).overview).toBeCloseTo(
-    350 / 30 - film.closing,
+    182 / 30 - film.closing,
   );
   expect(film.frame(film.duration).scale).toBe(0);
   for (const i of [2, 0, 1, 2]) {
@@ -82,19 +82,20 @@ test("first visits and per-leg counts survive arbitrary seeks and a repeated arr
     expect(arrival.count).toBeCloseTo(0.5);
     expect(film.frame(l.landing + 0.61).count).toBe(1);
     expect(film.frame(l.landing + 0.89).distanceAlpha).toBe(1);
-    expect(film.frame(l.landing + 1.201).distanceAlpha).toBe(0);
-    expect(film.frame(l.takeoff - 0.1).active.map((p) => p.code)).toEqual([
+    expect(film.frame(l.start).active.map((p) => p.code)).toEqual([
       l.a.code,
       l.b.code,
     ]);
-    expect(film.frame(l.takeoff - 0.1).visited.map((p) => p.code)).toEqual(
+    expect(film.frame(l.start).visited.map((p) => p.code)).toEqual(
       i ? ["MAD"] : [],
     );
   }
 });
 test("touchdown collapses the previous model before the burst settles", () => {
-  for (const l of film.legs) {
-    const sample = (t: number) => film.frame(l.landing + t);
+  // Give the distance label time to finish fading before the next arrival.
+  const slow = timeline(stops, { pace: 4.5 });
+  for (const l of slow.legs) {
+    const sample = (t: number) => slow.frame(l.landing + t);
     expect(sample(0).outgoing).toBe(l);
     expect(sample(0.05).shrink).toBeCloseTo(0.5);
     expect(sample(0.1).outgoing).toBeUndefined();
@@ -104,6 +105,7 @@ test("touchdown collapses the previous model before the burst settles", () => {
     expect(sample(0.5).ring).toBeCloseTo(0);
     expect(sample(0.31).distanceAlpha).toBe(1);
     expect(sample(1.05).distanceAlpha).toBeCloseTo(0.5);
+    expect(sample(1.201).distanceAlpha).toBe(0);
   }
   for (const burst of ["off", "subtle", "strong"] as const) {
     const f = timeline(stops, { burst });
@@ -142,19 +144,19 @@ test("motion begins during the fade and never waits on the landing effects", () 
     timeline(mixed.stops, { transition: 0.35 }).duration,
   );
 });
-test("speed 4.5, 1 second floor, logarithmic duration and configurable caps", () => {
-  const old = timeline(stops, { pace: 3 });
+test("speed 10, logarithmic duration and configurable caps", () => {
+  const halfSpeed = timeline(stops, { pace: 5 });
   for (const [i, l] of film.legs.entries()) {
-    expect(old.legs[i].travel / l.travel).toBeCloseTo(1.5);
-    if (i) expect(l.takeoff - film.legs[i - 1].landing).toBeCloseTo(0.45);
+    expect(halfSpeed.legs[i].travel / l.travel).toBeCloseTo(2);
+    if (i) expect(l.takeoff - film.legs[i - 1].landing).toBeCloseTo(0.1);
   }
-  expect(film.legs[0].travel).toBeCloseTo(1.534, 3);
-  expect(film.legs[1].travel).toBeCloseTo(2.028, 3);
+  expect(film.legs[0].travel).toBeCloseTo(0.69, 3);
+  expect(film.legs[1].travel).toBeCloseTo(0.912, 3);
   for (const mode of ["plane", "car"]) {
     const route = stops.map((s) => ({ ...s, mode }));
     expect(
-      timeline([route[0], { ...route[0], lat: 41 }], { pace: 16 }).legs[0]
-        .travel,
+      timeline([route[0], { ...route[0], lat: 41 }], { pace: 16, minLeg: 1 })
+        .legs[0].travel,
     ).toBe(1);
     expect(timeline(route, { pace: 16, minLeg: 2.5 }).legs[1].travel).toBe(2.5);
     const slow = timeline(route, {
@@ -163,7 +165,7 @@ test("speed 4.5, 1 second floor, logarithmic duration and configurable caps", ()
       intro: 0.15,
       outro: 3,
     });
-    expect(slow.duration).toBe(482 / 30);
+    expect(slow.duration).toBe(461 / 30);
   }
 });
 test("labels stay centered above dots, lift over obstacles and hide if clipped", () => {
@@ -205,7 +207,9 @@ test("a far arrival fades on approach, a nearby stop starts visible", () => {
     amount(film, l.takeoff + (l.travel * j) / 300),
   );
   expect(fade.filter((a) => a > 0 && a < 1).length).toBeGreaterThan(15);
-  expect(fade.at(-1)).toBe(1);
+  // At landing, the next leg takes ownership of the destination marker.
+  expect(fade.at(-1)).toBeCloseTo(1, 3);
+  expect(amount(film, l.landing - 1e-6)).toBeCloseTo(1, 8);
   const near = timeline([stops[0], { ...stops[0], lat: stops[0].lat + 0.001 }]);
   expect(amount(near, 0)).toBe(1);
 });

@@ -93,7 +93,7 @@ export const sample: Stop[] = [
     mode: "plane",
   },
 ];
-export const defaultTiming = { fadeIn: 0.4, hold: 2.5, fadeOut: 0.6 };
+export const defaultTiming = { fadeIn: 0.2, hold: 2.5, fadeOut: 0.4 };
 export type Timing = typeof defaultTiming;
 export const stopKey = (s: Stop) =>
   [s.lat.toFixed(5), s.lon.toFixed(5)].join(",");
@@ -102,20 +102,19 @@ export const distanceUnits = (km: number, miles = false) =>
 export const formatUnits = (value: number, miles = false) =>
   Math.round(value).toLocaleString("en-US") + (miles ? " mi" : " km");
 export const defaultMotion = {
-  pace: 4.5,
-  minLeg: 1,
-  maxLeg: 7,
-  transition: 0.45,
+  pace: 10,
+  minLeg: 0.1,
+  maxLeg: 5,
+  transition: 0.1,
   intro: 0.35,
-  outro: 4.8,
-  vehicleFade: 0.2,
+  outro: 3,
+  vehicleFade: 0.1,
   fps: 30,
   burst: "strong" as "off" | "subtle" | "strong",
   highlight: defaultTiming,
 };
 type Motion = typeof defaultMotion;
 export function legDuration(km: number, air: boolean, motion: Motion) {
-  // Keep the original speed scale so a 4.5 setting is 1.5 times the old 3.
   const seconds = air
     ? 4.45 + 1.37 * Math.log1p(km / 300)
     : 5 + 3.25 * Math.log1p(km / 45);
@@ -179,6 +178,9 @@ export function timeline(
     Math.max(0, Math.ceil(seconds * fps - 1e-8));
   const frameCount = legs.length ? boundary(closing + motion.outro) : 0;
   duration = frameCount / fps;
+  // With no overview, seeking to the end holds the final travel frame.
+  const endTime =
+    motion.outro === 0 && frameCount ? (frameCount - 1) / fps : duration;
   type SegmentKind = "intro" | "travel" | "transition" | "overview";
   const segments: {
     kind: SegmentKind;
@@ -243,7 +245,7 @@ export function timeline(
     }
   }
   function frame(time: number) {
-    time = clamp(time, 0, duration);
+    time = clamp(time, 0, endTime);
     const i = Math.max(
         0,
         legs.findLastIndex((l) => l.start <= time),
@@ -327,7 +329,7 @@ export function timeline(
       intensity,
       overview,
       // Stretch the closing choreography with the outro, keeping landing effects in seconds.
-      finale: (overview * 7.5) / motion.outro,
+      finale: motion.outro > 0 ? (overview * 7.5) / motion.outro : 0,
       active,
       visited,
     };

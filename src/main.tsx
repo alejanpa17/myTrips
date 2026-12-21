@@ -52,8 +52,8 @@ import {
 } from "./store";
 import { project } from "./config";
 import { filename } from "./routeFile";
-import { lookup } from "./places";
-import { RoutePanel, Modal, Icon, type DB } from "./ui";
+import { type DB, openDirectory } from "./directory";
+import { RoutePanel, Modal, Icon } from "./ui";
 import { Look, Settings } from "./options";
 import { vehicles } from "./vehicles";
 import { score } from "./audio";
@@ -241,12 +241,21 @@ function App() {
         load("");
         notice("Could not initialize WebGL2. " + e);
       });
-    fetch("./places.json")
-      .then((r) => r.json())
-      .then((data) => directory(lookup(data)))
-      .catch(() =>
-        notice("Local directory unavailable. Reload to restore search."),
-      );
+    let close: (() => void) | undefined;
+    let cancelled = false;
+    void offline.then((cacheName) => {
+      if (!cancelled)
+        close = openDirectory(
+          directory,
+          () =>
+            notice("Local directory unavailable. Reload to restore search."),
+          cacheName,
+        );
+    });
+    return () => {
+      cancelled = true;
+      close?.();
+    };
   }, []);
   useEffect(() => {
     if (!studio || !ready || roads.loading) return;
@@ -988,10 +997,38 @@ function App() {
     </div>
   );
 }
-if (import.meta.env.PROD && "serviceWorker" in navigator)
-  navigator.serviceWorker.register("./sw.js").catch(() =>
+// On first visit the page is not yet controlled by the service worker.
+// Request access to the directory while other app assets are installing.
+async function installOffline() {
+  if (!import.meta.env.PROD || !("serviceWorker" in navigator)) return;
+  try {
+    const registration = await navigator.serviceWorker.register("./sw.js");
+    if (navigator.serviceWorker.controller) return;
+    const installer =
+      registration?.installing ?? registration?.waiting ?? registration?.active;
+    if (!installer) return;
+    return await new Promise<string | undefined>((resolve) => {
+      const channel = new MessageChannel();
+      const finish = (key?: string) => {
+        installer.removeEventListener("statechange", changed);
+        channel.port1.close();
+        resolve(key);
+      };
+      const changed = () => {
+        if (installer.state === "activated" || installer.state === "redundant")
+          finish();
+      };
+      channel.port1.onmessage = (event) => finish(event.data);
+      installer.addEventListener("statechange", changed);
+      if (installer.state === "installing")
+        installer.postMessage("directory", [channel.port2]);
+      changed();
+    });
+  } catch {
     useStore.setState({
       warning: "Offline installation unavailable. Keep this tab open.",
-    }),
-  );
+    });
+  }
+}
+const offline = installOffline();
 createRoot(document.getElementById("root")!).render(<App />);

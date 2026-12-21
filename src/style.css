@@ -855,6 +855,55 @@ textarea {
 .results button:hover {
   background: var(--soft);
 }
+.places:empty {
+  display: none;
+}
+.places {
+  max-height: min(52dvh, 480px);
+}
+.places button {
+  min-height: 52px;
+  padding: 9px 6px;
+  gap: 9px;
+  text-align: left;
+}
+.places button[aria-selected="true"] {
+  background: var(--tint);
+  border-radius: 9px;
+}
+.placeText {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+.placeText em {
+  font-size: 11px;
+  white-space: nowrap;
+  font-style: normal;
+  color: var(--accent);
+}
+.placeText small {
+  white-space: normal;
+}
+.placeKind {
+  font-size: 11px;
+  padding: 3px 6px;
+  color: var(--muted);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.emptySearch {
+  display: grid;
+  gap: 8px;
+}
+@media (max-width: 460px) {
+  .places button > svg:last-child {
+    display: none;
+  }
+}
 .modes,
 .themes {
   display: grid;

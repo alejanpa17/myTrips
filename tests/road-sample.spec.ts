@@ -56,7 +56,7 @@ test("Innsbruck to Prague on a cached full OSRM route", async ({
   const duration = Number(
     await page.getByLabel("Timeline").getAttribute("max"),
   );
-  const times = [0.2, 0.6, 1, 1.5, 2, 2.7, 3.3, 3.4, 3.7, 7.9];
+  const times = [0.2, 0.4, 0.6, 1, 1.5, 1.7, 1.8, 2.3, 3.3, 4.5];
   await page.evaluate(() => {
     const expected = new Map<number, string>();
     const compared: number[] = [],

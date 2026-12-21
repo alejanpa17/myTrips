@@ -66,16 +66,16 @@ for (const aspect of ["16:9", "9:16"]) {
       ),
     );
     const [video, audio] = streams;
-    // The full two-leg route takes 8.8824 s at the default pace.
+    // At the default pace, both legs and the overview fit in 148 frames.
     expect(video).toMatchObject({
       codec_name: "h264",
       width: portrait ? 1080 : 1920,
       height: portrait ? 1920 : 1080,
       r_frame_rate: "30/1",
-      nb_frames: "267",
-      nb_read_frames: "267",
+      nb_frames: "148",
+      nb_read_frames: "148",
     });
-    expect(Number(video.duration)).toBeCloseTo(267 / 30, 4);
+    expect(Number(video.duration)).toBeCloseTo(148 / 30, 4);
     expect(audio.codec_name).toBe("aac");
     expect(
       Math.abs(Number(video.duration) - Number(audio.duration)),

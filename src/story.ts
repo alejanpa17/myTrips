@@ -236,8 +236,10 @@ export function story(
   const wide = w / h >= 1.45,
     tall = w / h < 0.7,
     roomy = wide || tall;
+  const title = o.overviewTitle.trim();
+  const titleHeight = title ? (roomy ? 50 : 36) : 0;
   const summaryWidth = wide ? 425 : 608,
-    summaryHeight = roomy ? 318 : 196;
+    summaryHeight = (roomy ? 318 : 196) + titleHeight;
   if (!orbit && ending > 0)
     occupied.push([
       wide ? w * 0.793 : w / 2,
@@ -323,6 +325,12 @@ export function story(
     ctx.globalAlpha = show;
     box(x, y, width, height, 28);
     ctx.translate(x + width / 2, y);
+    if (title) {
+      ctx.fillStyle = ink;
+      font(roomy ? 31 : 24);
+      ctx.fillText(title, 0, roomy ? 43 : 30, width - 48);
+      ctx.translate(0, titleHeight);
+    }
     const total = film.total(o.miles);
     const count = ease((overview - 3.52) / 1.86);
     font(roomy ? 54 : 42);
@@ -369,7 +377,8 @@ export function story(
     );
     ctx.fillStyle = "#daebf9";
     font(tall ? 25 : wide ? 21 : 20, 700);
-    ctx.fillRect(-width * 0.39, height - 66, width * 0.78, 0.7);
+    const bodyHeight = height - titleHeight;
+    ctx.fillRect(-width * 0.39, bodyHeight - 66, width * 0.78, 0.7);
     ctx.fillText(
       film.legs.length +
         (film.legs.length === 1 ? " leg" : " legs") +
@@ -377,7 +386,7 @@ export function story(
         film.destinations.length +
         (film.destinations.length === 1 ? " destination" : " destinations"),
       0,
-      height - 32,
+      bodyHeight - 32,
     );
     ctx.restore();
   }

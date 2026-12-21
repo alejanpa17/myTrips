@@ -11,8 +11,23 @@ test("new defaults and resets preserve explicitly saved settings on restore", ()
     options: {
       paint: "#ffffff",
       contrails: false,
-      zoom: 0.6,
-      vehicleFade: 0.2,
+      pace: 10,
+      minLeg: 0.1,
+      maxLeg: 5,
+      transition: 0.1,
+      intro: 0.35,
+      zoom: 0.2,
+      pitch: 1,
+      rotation: 0,
+      reveal: 0.25,
+      highlight: { fadeIn: 0.2, hold: 2.5, fadeOut: 0.4 },
+      theme: { labelOpacity: 0.55 },
+      scale: 0.7,
+      altitude: 1,
+      burst: "strong",
+      overviewTitle: "Travel Wrapped",
+      outro: 3,
+      vehicleFade: 0.1,
     },
   });
   const old = {
@@ -24,14 +39,35 @@ test("new defaults and resets preserve explicitly saved settings on restore", ()
     transition: 0.6,
   };
   expect(restoreOptions(old)).toMatchObject(old);
-  expect(restoreOptions({ zoom: 0.05 }).zoom).toBe(0.3);
+  expect(restoreOptions({ zoom: 0.05, minLeg: 0 })).toMatchObject({
+    zoom: 0.1,
+    minLeg: 0.1,
+  });
   expect(restoreOptions({ zoom: 3 }).zoom).toBe(2.2);
   const film = timeline(sample);
   const start = film.legs[0].takeoff;
-  expect(film.frame(start + 0.1).opacity).toBeCloseTo(0.5);
-  expect(film.frame(start + 0.1).progress).toBeGreaterThan(0);
-  expect(film.frame(start + 0.201).opacity).toBe(1);
+  expect(film.frame(start + 0.05).opacity).toBeCloseTo(0.5);
+  expect(film.frame(start + 0.05).progress).toBeGreaterThan(0);
+  expect(film.frame(start + 0.101).opacity).toBe(1);
 });
+
+test.each([24, 30, 60])(
+  "zero outro ends on the last travel frame at %i fps",
+  (fps) => {
+    const f = timeline(sample, { fps, outro: 0 });
+    expect(f.frameCount).toBe(Math.ceil(f.closing * fps));
+    expect(f.segments.at(-1)?.kind).toBe("travel");
+    expect(f.frame(f.duration)).toMatchObject({
+      phase: "travel",
+      overview: 0,
+      finale: 0,
+    });
+    expect(f.frame(0).finale).toBe(0);
+    expect(framing(f, f.duration, 16 / 9, 0.1, 1, 0).distance).toBeGreaterThan(
+      0,
+    );
+  },
+);
 
 test("phase boundaries partition every frame at all output rates", () => {
   for (const fps of [24, 30, 60])
@@ -77,7 +113,7 @@ test("phase boundaries partition every frame at all output rates", () => {
 
 test("zoom limits keep the follow camera above Earth with a continuous horizon", () => {
   const f = timeline(sample);
-  for (const zoom of [0.3, 0.6, 2.2])
+  for (const zoom of [0.1, 0.3, 0.6, 2.2])
     for (const aspect of [9 / 16, 1, 16 / 9]) {
       let prior;
       for (let i = 0; i < f.frameCount; i++) {
@@ -115,8 +151,11 @@ test("portable files round trip projects, tracks, leg settings and exact duratio
     theme: themes[4],
     miles: true,
     pace: 2.4,
-    zoom: 0.33,
+    zoom: 0.1,
+    minLeg: 0.1,
     countries: { PT: "#abcdef" },
+    outro: 0,
+    overviewTitle: "Across the Atlantic",
   };
   Object.assign(trip.options, { key: "SECRET", tiles: ["CACHE"] });
   Object.assign(stops[1], { trackingId: "SECRET" });
@@ -142,6 +181,32 @@ test("portable files round trip projects, tracks, leg settings and exact duratio
       readProject(JSON.stringify({ ...projectData(trip), version })),
     ).toThrow(/Unsupported.*version/);
 });
+test("old stop names and exact coordinates survive a directory update", () => {
+  const stops = [
+    { name: "München", cc: "DE", lat: 48.13701, lon: 11.57527, mode: "plane" },
+    {
+      name: "Salzburg",
+      cc: "AT",
+      code: "LOSL",
+      lat: 47.808,
+      lon: 13.003,
+      mode: "plane",
+    },
+  ];
+  const legacy = projectData(project("Alps", stops));
+  const file = JSON.stringify({
+    ...legacy,
+    options: { ...legacy.options, overviewTitle: undefined },
+  });
+  const restored = readProject(file)!;
+  expect(restored.options.overviewTitle).toBe("Travel Wrapped");
+  expect(restored.stops).toMatchObject(stops);
+  for (const ext of ["json", "txt", "geojson"] as const)
+    expect(readProject(exportRoute(restored, ext).text)?.stops).toMatchObject(
+      stops,
+    );
+});
+
 test("an automatic road is frozen for offline sharing without provider settings", () => {
   const trip = project("Road", [sample[0], { ...sample[1], mode: "car" }]);
   const resolved = [

@@ -13,14 +13,14 @@ test("the full chapter bar seeks to encoded frames including the last frame", as
   const seek = page.getByLabel("Timeline", { exact: true });
   const bar = page.locator(".chapters");
   const count = Number(await seek.getAttribute("max")) * 30;
-  expect(count).toBe(350);
+  expect(count).toBe(182);
   await expect(bar.locator("button")).toHaveCount(7);
   const widths = await bar.evaluate((el) =>
     Array.from(el.children).map(
       (x) => x.getBoundingClientRect().width / el.getBoundingClientRect().width,
     ),
   );
-  const starts = [0, 11, 57, 71, 131, 145, 206, 350];
+  const starts = [0, 11, 32, 35, 62, 65, 92, 182];
   for (let i = 0; i < 7; i++) {
     expect(widths[i] * count).toBeCloseTo(starts[i + 1] - starts[i], 1);
     const segment = bar.locator("button").nth(i);
@@ -29,16 +29,16 @@ test("the full chapter bar seeks to encoded frames including the last frame", as
     await expect(segment).toHaveAttribute("aria-current", "step");
   }
   await seek.press("ArrowRight");
-  expect(Number(await seek.inputValue())).toBeCloseTo(207 / 30, 7);
+  expect(Number(await seek.inputValue())).toBeCloseTo(93 / 30, 7);
   await seek.press("End");
-  await expect(page.locator(".timer")).toHaveText("00:11.667 / 00:11.667");
+  await expect(page.locator(".timer")).toHaveText("00:06.067 / 00:06.067");
   await expect(bar.locator(".current")).toHaveText("Overview");
   await page.screenshot({ path: ".cache/overview5.jpg" });
   await page.getByText("Motion", { exact: true }).click();
   const slider = (name: string) => page.getByRole("slider", { name });
   const zoom = slider("Camera zoom");
-  await expect(zoom).toHaveAttribute("min", "0.3");
-  await expect(zoom).toHaveValue("0.6");
+  await expect(zoom).toHaveAttribute("min", "0.1");
+  await expect(zoom).toHaveValue("0.2");
   await expect(page.getByLabel("Custom paint")).toHaveValue("#ffffff");
   await expect(page.getByLabel("Contrails")).not.toBeChecked();
   await slider("Intro length").fill("0");
@@ -46,8 +46,9 @@ test("the full chapter bar seeks to encoded frames including the last frame", as
   await slider("Gap between legs").fill("1");
   await expect
     .poll(async () => Number(await seek.getAttribute("max")))
-    .toBeCloseTo(372 / 30, 6);
-  await zoom.fill("0.3");
+    .toBeCloseTo(226 / 30, 6);
+  await zoom.press("Home");
+  await expect(zoom).toHaveValue("0.1");
   await seek.fill("3.3");
   await page.waitForTimeout(500);
   await page.screenshot({ path: ".cache/wide5.jpg" });
@@ -65,7 +66,7 @@ test("the full chapter bar seeks to encoded frames including the last frame", as
   await page.getByLabel("Contrails").check();
   await page.getByLabel("Custom paint").fill("#fe7355");
   await page.getByText("Reset to defaults", { exact: true }).click();
-  await expect(zoom).toHaveValue("0.6");
+  await expect(zoom).toHaveValue("0.2");
   await expect(page.getByLabel("Custom paint")).toHaveValue("#ffffff");
   await expect(page.getByLabel("Contrails")).not.toBeChecked();
   await expect(bar.locator(".intro")).toHaveCount(1);
@@ -85,7 +86,8 @@ test("offline mobile downloads and imports all five formats as separate full pro
   await page.getByText("Rename", { exact: true }).click();
   await page.getByText("Motion", { exact: true }).click();
   await page.getByLabel("Travel speed").fill("2");
-  await page.getByLabel("Camera zoom").fill("0.65");
+  await page.getByLabel("Camera zoom").fill("0.1");
+  await page.getByLabel("Minimum leg duration (s)").fill("0.1");
   await page.getByLabel("Vehicle fade-in duration (s)").fill("0.5");
   await page.getByLabel("Contrails").check();
   await page.getByLabel("Custom paint").fill("#ff550f");
@@ -140,7 +142,8 @@ test("offline mobile downloads and imports all five formats as separate full pro
   await expect(seek).toBeEnabled();
   await expect(page.locator(".project")).toContainText("Winter / A & B");
   await page.getByText("Motion", { exact: true }).click();
-  await expect(page.getByLabel("Camera zoom")).toHaveValue("0.65");
+  await expect(page.getByLabel("Camera zoom")).toHaveValue("0.1");
+  await expect(page.getByLabel("Minimum leg duration (s)")).toHaveValue("0.1");
   await expect(page.getByLabel("Vehicle fade-in duration (s)")).toHaveValue(
     "0.5",
   );

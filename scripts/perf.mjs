@@ -171,6 +171,17 @@ async function load(c) {
             : { ao: 0, bloom: 0, tilt: 0, focus: 0, vignette: 0 }),
         };
   const options = {
+    // Keep the recorded benchmark workload stable as editor defaults evolve.
+    pace: 4.5,
+    minLeg: 1,
+    maxLeg: 7,
+    transition: 0.45,
+    outro: 4.8,
+    overviewTitle: "",
+    vehicleFade: 0.2,
+    scale: 1,
+    zoom: 0.6,
+    highlight: { fadeIn: 0.4, hold: 2.5, fadeOut: 0.6 },
     aspect: c.aspect,
     cities: c.cities,
     nations: c.nations,

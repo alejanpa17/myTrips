@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { Check } from "lucide-react";
 import {
   defaults,
+  minLegRange,
   zoomRange,
   themes,
   type Options,
@@ -84,6 +85,7 @@ export function Look({ motion, studio }: { motion: boolean; studio?: Studio }) {
             onClick={() =>
               update({
                 ...defaultMotion,
+                overviewTitle: defaults.overviewTitle,
                 zoom: defaults.zoom,
                 pitch: defaults.pitch,
                 rotation: defaults.rotation,
@@ -109,8 +111,8 @@ export function Look({ motion, studio }: { motion: boolean; studio?: Studio }) {
         <Slider
           label="Minimum leg duration (s)"
           value={o.minLeg}
-          min={1}
-          max={7}
+          min={minLegRange.min}
+          max={minLegRange.max}
           step={0.1}
           set={(minLeg) =>
             update({ minLeg, maxLeg: Math.max(minLeg, o.maxLeg) })
@@ -142,11 +144,20 @@ export function Look({ motion, studio }: { motion: boolean; studio?: Studio }) {
         <Slider
           label="Outro length (s)"
           value={o.outro}
-          min={3}
+          min={0}
           max={10}
           step={0.1}
           set={(outro) => update({ outro })}
         />
+        <label className="field">
+          Overview Title
+          <input
+            type="text"
+            value={o.overviewTitle}
+            placeholder="Leave blank to hide the title"
+            onChange={(e) => update({ overviewTitle: e.target.value })}
+          />
+        </label>
         <h3>Arrivals & departures</h3>
         <label className="field">
           Landing burst intensity
@@ -511,13 +522,28 @@ export function Settings({ close }: { close: () => void }) {
       <Toggle value={s.detail} set={(detail) => set({ ...s, detail })}>
         Stream detailed terrain
       </Toggle>
+      <Toggle
+        value={!!s.search}
+        set={(on) =>
+          set({
+            ...s,
+            search: on ? "https://photon.komoot.io/api/?limit=8&q={q}" : "",
+          })
+        }
+      >
+        Enable manual online search
+      </Toggle>
+      <p>
+        Photon is for occasional searches. For frequent use, enter your own
+        endpoint. Only the Search online button sends text.
+      </p>
       {(["dem", "imagery", "search", "key", "credit"] as const).map((k, i) => (
         <label className="field" key={k}>
           {
             [
               "Terrarium URL · {z}/{x}/{y}",
               "Earth image URL · equirectangular",
-              "Geocoder URL · Nominatim JSON with {q}",
+              "Geocoder URL · Photon or Nominatim JSON with {q}",
               "API key · replaces {key} in URLs",
               "Custom source attribution",
             ][i]
