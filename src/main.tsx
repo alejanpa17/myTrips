@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { perf } from "./perf";
+import {
+  useLayoutEffect,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { createRoot } from "react-dom/client";
 import {
   Check,
@@ -98,7 +106,14 @@ function Appearance() {
     </label>
   );
 }
+function CommitProbe() {
+  useLayoutEffect(() => {
+    perf?.commit();
+  });
+  return null;
+}
 function App() {
+  perf?.beforeReact();
   const { trip, projects, past, future, ready, saved, settings, warning } =
     useStore();
   const { name, options: o, stops } = trip;
@@ -259,7 +274,7 @@ function App() {
   useEffect(() => {
     if (!studio || loading || busy) return;
     studio.resize(preview.width, preview.height);
-    studio.draw(film, renderTime, o, db?.cities, orbit);
+    studio.draw(film, renderTime, o, db?.cities, orbit, playing);
   }, [
     studio,
     loading,
@@ -268,6 +283,7 @@ function App() {
     preview.height,
     film,
     renderTime,
+    playing,
     o,
     db,
     orbit,
@@ -278,6 +294,7 @@ function App() {
     const start = performance.now(),
       from = now;
     function animate(t: number) {
+      perf?.tick();
       const elapsed = (Math.max(0, t - start) / 1000) * rate + from;
       tick(Math.min(film.duration, elapsed));
       if (elapsed >= film.duration) play(false);
@@ -288,7 +305,12 @@ function App() {
     if (o.sound) {
       audio = new AudioContext();
       const source = audio.createBufferSource();
+      const scoreStart = perf?.clock();
       source.buffer = score(film.duration, o.volume);
+      if (perf && scoreStart !== undefined) {
+        if (perf.scores.length >= 120) perf.scores.shift();
+        perf.scores.push(performance.now() - scoreStart);
+      }
       source.playbackRate.value = rate;
       source.connect(audio.destination);
       source.start(0, from);
@@ -962,6 +984,7 @@ function App() {
           </button>
         </Modal>
       )}
+      {perf && <CommitProbe />}
     </div>
   );
 }

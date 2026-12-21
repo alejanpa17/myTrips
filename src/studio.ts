@@ -1,3 +1,4 @@
+import { perf } from "./perf";
 import * as T from "three";
 import { Vector3 as V } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
@@ -116,6 +117,7 @@ export async function createStudio(canvas: HTMLCanvasElement) {
   const ink = document.createElement("canvas"),
     // Keep the atlas and text on the same raster path for seeks and sequential exports.
     ctx = ink.getContext("2d", { willReadFrequently: true })!;
+  perf?.setup(renderer.getContext() as WebGL2RenderingContext, ink);
   const overlay = new T.CanvasTexture(ink);
   overlay.generateMipmaps = false;
   overlay.minFilter = T.LinearFilter;
@@ -292,8 +294,11 @@ export async function createStudio(canvas: HTMLCanvasElement) {
     o: Options = defaults,
     cities: City[] = [],
     orbit?: { lat: number; lon: number; distance: number },
+    playback = false,
   ) {
+    const metrics = perf?.begin(time);
     const state = film.frame(time);
+    perf?.end("film.frame");
     const projectOptions = o;
     if (state.leg?.b.vehicle) o = { ...o, ...state.leg.b.vehicle };
     const { leg, normal, i, progress, finale: overview } = state;
@@ -303,6 +308,7 @@ export async function createStudio(canvas: HTMLCanvasElement) {
       theme = o.theme;
     const surface = (p: V) =>
       p.clone().multiplyScalar(1 + relief.sample(geo(p)) * theme.relief);
+    perf?.start("framing");
     const view = framing(
       film,
       time,
@@ -311,7 +317,12 @@ export async function createStudio(canvas: HTMLCanvasElement) {
       o.pitch,
       o.rotation,
     );
+    perf?.end("framing");
     const distance = orbit?.distance ?? view.distance;
+    if (metrics) {
+      metrics.distance = distance;
+      metrics.overview = Number(state.phase === "overview");
+    }
     const { fly } = view;
     const arcSize =
       Math.min(0.13, (leg?.route.km ?? 0) / 35000) *
@@ -361,6 +372,7 @@ export async function createStudio(canvas: HTMLCanvasElement) {
       .addScaledVector(east, Math.sin(theme.sun * rad))
       .normalize();
     map.uniforms.lightDir.value.copy(sun.position);
+    perf?.start("map.update");
     map.update(
       o,
       film.stops.slice(0, i + 1 + Number(progress >= 1)).map((s) => s.cc),
@@ -377,7 +389,9 @@ export async function createStudio(canvas: HTMLCanvasElement) {
       distance,
       relief,
       short,
+      playback,
     );
+    perf?.end("map.update");
     for (const k of [
       "focus",
       "tilt",
@@ -421,6 +435,7 @@ export async function createStudio(canvas: HTMLCanvasElement) {
           obj.rotation.z = (obj.name === "armA" ? -1 : 1) * swing * 0.58;
       });
     }
+    perf?.start("vehicle animate/traverse");
     depthPass.clear();
     if (model) scene.remove(model);
     if (oldModel) scene.remove(oldModel);
@@ -513,6 +528,8 @@ export async function createStudio(canvas: HTMLCanvasElement) {
       const dir = after.clone().add(before).normalize();
       effects.direction.value.set(dir.dot(east), dir.dot(up));
     }
+    perf?.end("vehicle animate/traverse");
+    perf?.start("lines");
     lineIndex = 0;
     if (leg) {
       const completed = state.phase === "overview";
@@ -632,6 +649,8 @@ export async function createStudio(canvas: HTMLCanvasElement) {
       }
     }
     for (let j = lineIndex; j < lines.length; j++) lines[j].visible = false;
+    perf?.end("lines");
+    perf?.start("night lights");
     ctx.clearRect(0, 0, w, h);
     const m = short / 720;
     if (theme.lights) {
@@ -640,6 +659,7 @@ export async function createStudio(canvas: HTMLCanvasElement) {
       for (const city of cities.slice(0, 9000)) {
         const p = unit(city);
         if (p.dot(camera.position) <= 1) continue;
+        if (metrics) metrics.projected++;
         const q = surface(p).project(camera);
         if (Math.abs(q.x) > 1 || Math.abs(q.y) > 1) continue;
         const x = ((q.x + 1) * w) / 2,
@@ -655,6 +675,8 @@ export async function createStudio(canvas: HTMLCanvasElement) {
       }
       ctx.restore();
     }
+    perf?.end("night lights");
+    perf?.start("story()");
     const occupied = story(
       ctx,
       film,
@@ -674,9 +696,12 @@ export async function createStudio(canvas: HTMLCanvasElement) {
         o.altitude,
       ),
     );
+    perf?.end("story()");
+    perf?.start("label layout");
     function label(stop: City, nation = false) {
       const n = unit(stop);
       if (n.dot(camera.position) <= surface(n).length()) return;
+      if (metrics && !nation) metrics.projected++;
       const q = surface(n).project(camera);
       const x = ((q.x + 1) * w) / 2,
         y = ((1 - q.y) * h) / 2;
@@ -686,6 +711,7 @@ export async function createStudio(canvas: HTMLCanvasElement) {
       ctx.scale(m, m);
       const fade = ease(Math.min(x, w - x, y, h - y) / (25 * m));
       const name = nation ? stop.name.toUpperCase() : stop.name;
+      if (metrics && !nation) metrics.labels++;
       const pill = labelPill(
         ctx,
         flags,
@@ -717,11 +743,20 @@ export async function createStudio(canvas: HTMLCanvasElement) {
       for (const s of cities.slice(0, distance > 0.5 ? 65 : 1200))
         if (!film.stops.some((p) => p.name === s.name && p.cc === s.cc))
           label(s, false);
+    perf?.end("label layout");
     overlay.needsUpdate = true;
+    perf?.passes();
     renderer.setRenderTarget(target);
+    perf?.start("terrain pass");
     renderer.render(terrain, camera);
+    perf?.end("terrain pass");
+    perf?.count(renderer.info);
     renderer.setRenderTarget(null);
+    perf?.start("scene pass");
     renderer.render(scene, camera);
+    perf?.end("scene pass");
+    perf?.count(renderer.info);
+    perf?.done();
   }
   function pick(x: number, y: number) {
     const ray = new T.Raycaster();

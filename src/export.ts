@@ -1,3 +1,4 @@
+import { perf } from "./perf";
 import {
   EncodedPacket,
   EncodedVideoPacketSource,
@@ -86,7 +87,11 @@ export async function encode(
     output: (chunk, meta) => {
       const packet = EncodedPacket.fromEncodedChunk(chunk);
       writing = writing
-        .then(() => video.add(packet, meta))
+        .then(() => {
+          if (!perf) return video.add(packet, meta);
+          const s = perf.clock();
+          return video.add(packet, meta).then(() => perf!.add("mux", s));
+        })
         .catch((e) => {
           failure = e;
         });
@@ -96,6 +101,8 @@ export async function encode(
     },
   });
   try {
+    if (perf) perf.video = {};
+    const total = perf?.clock();
     encoder.configure(config);
     await output.start();
     if (audio && sound) await audio.add(sound);
@@ -104,29 +111,44 @@ export async function encode(
       if (failure) throw failure;
       draw(n / fps);
       const timestamp = Math.round((n * 1e6) / fps);
+      const make = perf?.clock();
       const frame = new VideoFrame(canvas, {
         timestamp,
         duration: Math.round(((n + 1) * 1e6) / fps) - timestamp,
       });
+      perf?.add("frame", make!);
+      const encodeStart = perf?.clock();
       try {
         encoder.encode(frame, { keyFrame: n % (fps * 2) === 0 });
       } finally {
         frame.close();
       }
+      perf?.add("encode", encodeStart!);
       if (n % 4 === 0 || encoder.encodeQueueSize > 5) {
+        const yieldStart = perf?.clock();
         await new Promise((resolve) => setTimeout(resolve, 0));
+        perf?.add("yield", yieldStart!);
+        const queue = perf?.clock();
         while (encoder.encodeQueueSize > 5 && !failure)
           await new Promise((resolve) => setTimeout(resolve, 4));
+        perf?.add("queue", queue!);
+        const drain = perf?.clock();
         await writing;
+        perf?.add("drain", drain!);
         report((n + 1) / count);
       }
     }
     signal.throwIfAborted();
+    const flush = perf?.clock();
     await encoder.flush();
+    perf?.add("flush", flush!);
     await writing;
     if (failure) throw failure;
     signal.throwIfAborted();
+    const finalize = perf?.clock();
     await output.finalize();
+    perf?.add("finalize", finalize!);
+    perf?.add("total", total!);
     return new Blob([target.buffer!], { type: "video/mp4" });
   } finally {
     if (encoder.state !== "closed") encoder.close();
