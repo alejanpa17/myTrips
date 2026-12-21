@@ -4,7 +4,7 @@ import {
   ChevronDown,
   Search,
   Check,
-  MapPin,
+  Crosshair,
   Plus,
   FileUp,
   ClipboardList,
@@ -36,7 +36,6 @@ import {
   valid,
   reorder,
   importTrip,
-  road,
 } from "./places";
 import { vehicles } from "./vehicles";
 import { change, useStore } from "./store";
@@ -149,7 +148,8 @@ export const RoutePanel = memo(function RoutePanel({
   notice: (s: string) => void;
   locate?: (p: Point) => string;
 }) {
-  const { stops, legs } = film;
+  const { legs } = film;
+  const stops = useStore((s) => s.trip.stops);
   const miles = useStore((s) => s.trip.options.miles);
   const km = (n: number) => formatUnits(distanceUnits(n, miles), miles);
   const settings = useStore((s) => s.settings);
@@ -201,19 +201,6 @@ export const RoutePanel = memo(function RoutePanel({
       ),
     });
     set("");
-  }
-  async function route() {
-    wait(true);
-    try {
-      update({
-        ...stops[idx],
-        track: await road(stops[idx - 1], stops[idx], settings),
-      });
-    } catch {
-      fail("Road routing unavailable. Using a direct terrain path.");
-    } finally {
-      wait(false);
-    }
   }
   async function online() {
     wait(true);
@@ -318,6 +305,14 @@ export const RoutePanel = memo(function RoutePanel({
                     <ChevronDown size={13} />
                   </button>
                   <span>{km(leg.route.km)}</span>
+                  {!leg.air && leg.b.track === undefined && (
+                    <strong
+                      className="routeWarning"
+                      title="No road geometry available"
+                    >
+                      ⚠ Direct
+                    </strong>
+                  )}
                 </div>
               )}
               <div className="stopRow">
@@ -326,7 +321,7 @@ export const RoutePanel = memo(function RoutePanel({
                 <button
                   className="place"
                   title={p.lat + ", " + p.lon}
-                  onClick={() => seek(leg ? leg.landing + 0.8 : 0)}
+                  onClick={() => seek(leg ? leg.landing + 0.31 : 0)}
                 >
                   <Flag key={p.cc} cc={p.cc} />
                   <div className="min-w-0">
@@ -361,7 +356,7 @@ export const RoutePanel = memo(function RoutePanel({
           Paste route
         </button>
         <button onClick={pick}>
-          <MapPin />
+          <Crosshair />
           Pick on map
         </button>
       </div>
@@ -482,20 +477,12 @@ export const RoutePanel = memo(function RoutePanel({
               {!flying(draft.mode) && (
                 <>
                   <p>
-                    {draft.track
+                    {draft.track !== undefined
                       ? "Following saved track."
-                      : "No track. Using a direct terrain path. Import GPX or configure an OSRM endpoint in Settings."}
+                      : legs[idx - 1]?.b.track !== undefined
+                        ? "Following cached road route."
+                        : "No detailed route. Following a direct terrain path."}
                   </p>
-                  {settings.routing &&
-                    vehicles[draft.mode].geometry === "road" && (
-                      <button
-                        className="secondary"
-                        disabled={busy}
-                        onClick={route}
-                      >
-                        Send these two endpoints to your router
-                      </button>
-                    )}
                 </>
               )}
             </>

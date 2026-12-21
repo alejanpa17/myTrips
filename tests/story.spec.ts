@@ -57,7 +57,8 @@ test("Madrid to Munich to Bangkok and back, offline 1080p story and preview pari
     });
   });
   const samples = [
-    1, 3.4, 6, 10.7, 11.4, 14.9, 19, 24.5, 25.3, 28.7, 33, 38.2, 39, 42, 47,
+    0.2, 0.6, 1.2, 1.8, 1.9, 2, 2.2, 2.5, 3.4, 4.3, 4.5, 4.7, 5.1, 6.8, 6.9,
+    7.2, 7.9, 8.6, 9.5, 11.4,
   ];
   const seek = page.getByLabel("Timeline");
   for (const t of samples) {
@@ -105,10 +106,10 @@ test("Madrid to Munich to Bangkok and back, offline 1080p story and preview pari
     width: 1080,
     height: 1920,
     r_frame_rate: "30/1",
-    nb_frames: "1438",
-    nb_read_frames: "1438",
+    nb_frames: "350",
+    nb_read_frames: "350",
   });
-  expect(+video.duration).toBeCloseTo(1438 / 30, 4);
+  expect(+video.duration).toBeCloseTo(350 / 30, 4);
   const select = samples.map((t) => `eq(n,${Math.round(t * 30)})`).join("+");
   execFileSync(ffmpeg.path, [
     "-v",
@@ -117,7 +118,7 @@ test("Madrid to Munich to Bangkok and back, offline 1080p story and preview pari
     "-i",
     file,
     "-vf",
-    `select='${select}',scale=234:416,tile=5x3`,
+    `select='${select}',scale=234:416,tile=5x4`,
     "-frames:v",
     "1",
     "-q:v",

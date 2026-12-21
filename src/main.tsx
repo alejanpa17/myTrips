@@ -6,6 +6,9 @@ import {
   Undo2,
   Redo2,
   Settings2,
+  Sun,
+  Moon,
+  Monitor,
   Download,
   ChevronDown,
   Route,
@@ -29,7 +32,16 @@ import {
 } from "lucide-react";
 import { createStudio, type Studio } from "./studio";
 import { formatUnits, timeline, clamp, geo } from "./timeline";
-import { useStore, change, undo, redo, switchTo, restore } from "./store";
+import { useRoads } from "./useRoads";
+import {
+  configure,
+  useStore,
+  change,
+  undo,
+  redo,
+  switchTo,
+  restore,
+} from "./store";
 import { project } from "./config";
 import { lookup } from "./places";
 import { RoutePanel, Modal, Icon, type DB } from "./ui";
@@ -51,20 +63,88 @@ const videoSize = (aspect: string, short: number) => {
     height: even((short * y) / Math.min(x, y)),
   };
 };
+function Appearance() {
+  const [mode, setMode] = useState(
+    document.documentElement.dataset.appearance ?? "system",
+  );
+  const Symbol = mode === "dark" ? Moon : mode === "light" ? Sun : Monitor;
+  return (
+    <label className="appearance" title="Interface theme">
+      <Symbol size={17} />
+      <span>{mode}</span>
+      <ChevronDown size={13} />
+      <select
+        aria-label="Interface theme"
+        value={mode}
+        onChange={(event) => {
+          const choice = event.target.value;
+          setMode(choice);
+          window.dispatchEvent(
+            new CustomEvent("appearance", { detail: choice }),
+          );
+        }}
+      >
+        <option value="light">Light</option>
+        <option value="dark">Dark</option>
+        <option value="system">System</option>
+      </select>
+    </label>
+  );
+}
 function App() {
   const { trip, projects, past, future, ready, saved, settings, warning } =
     useStore();
   const { name, options: o, stops } = trip;
   const [db, directory] = useState<DB>(),
     [studio, setStudio] = useState<Studio>();
+  const roads = useRoads(stops, settings, ready);
+  const {
+    pace,
+    highlight,
+    transition,
+    minLeg,
+    maxLeg,
+    intro,
+    outro,
+    burst,
+    vehicleFade,
+  } = o;
   const film = useMemo(
-    () => timeline(stops, o.pace, o.highlight, studio?.locate),
-    [stops, o.pace, o.highlight, studio],
+    () =>
+      timeline(
+        roads.resolved,
+        {
+          pace,
+          highlight,
+          transition,
+          minLeg,
+          maxLeg,
+          intro,
+          outro,
+          burst,
+          vehicleFade,
+        },
+        studio?.locate,
+      ),
+    [
+      roads.resolved,
+      pace,
+      highlight,
+      transition,
+      minLeg,
+      maxLeg,
+      intro,
+      outro,
+      burst,
+      vehicleFade,
+      studio,
+    ],
   );
+  const [prepared, setPrepared] = useState<typeof film>();
   const [tab, select] = useState(0),
     [panel, set] = useState(""),
     [title, rename] = useState("");
-  const [time, tick] = useState(4.12),
+  const [time, tick] = useState(1.7),
     [playing, play] = useState(false),
     [rate, speed] = useState(1);
   const [orbit, explore] = useState<{
@@ -75,7 +155,7 @@ function App() {
   const [expanded, expand] = useState(false),
     [msg, notice] = useState(""),
     [error, fail] = useState("");
-  const [loading, load] = useState("Loading Earth"),
+  const [preparing, load] = useState("Loading Earth"),
     [progress, report] = useState<number>();
   const [resolution, size] = useState(1080),
     [fps, frequency] = useState(30);
@@ -89,7 +169,16 @@ function App() {
     busy = progress !== undefined;
   const preview = videoSize(o.aspect, settings.preview),
     output = videoSize(o.aspect, resolution);
-  const fallback = film.legs.some((l) => !l.air && !l.b.track?.length);
+  const loading =
+    roads.loading ||
+    preparing ||
+    (studio && prepared !== film ? "Preparing route" : "");
+  const fallback = film.legs.some((l) => !l.air && l.b.track === undefined);
+  const routed = film.legs.some(
+    (l, i) =>
+      !l.air && l.b.track !== undefined && stops[i + 1].track === undefined,
+  );
+  const decide = (answer: boolean) => configure({ ...settings, roads: answer });
   const seek = useCallback(
     (n: number) => {
       play(false);
@@ -135,7 +224,7 @@ function App() {
       );
   }, []);
   useEffect(() => {
-    if (!studio || !ready) return;
+    if (!studio || !ready || roads.loading) return;
     const controller = new AbortController();
     load("Preparing route");
     studio
@@ -144,17 +233,19 @@ function App() {
       )
       .then((errors) => {
         if (controller.signal.aborted) return;
+        setPrepared(film);
         notice(errors.join(" "));
         load("");
       })
       .catch((e) => {
         if (!controller.signal.aborted) {
+          setPrepared(film);
           load("");
           notice(String(e));
         }
       });
     return () => controller.abort();
-  }, [studio, film, settings, ready]);
+  }, [studio, film, settings, ready, roads.loading]);
   useEffect(() => {
     if (!studio || loading || busy) return;
     studio.resize(preview.width, preview.height);
@@ -240,7 +331,14 @@ function App() {
           ...output,
           fps,
           bitrate: Math.round(output.width * output.height * fps * 0.24),
-          credit: settings.credit,
+          credit: [
+            settings.credit,
+            routed
+              ? "Routing via OSRM. © OpenStreetMap contributors, ODbL. https://www.openstreetmap.org/copyright"
+              : "",
+          ]
+            .filter(Boolean)
+            .join(" "),
         },
         film.duration,
         (t) => studio.draw(film, t, o, db?.cities),
@@ -293,6 +391,7 @@ function App() {
           </Icon>
         </div>
         <div className="divider thin" />
+        <Appearance />
         <Icon title="Settings" onClick={() => modal("Settings")}>
           <Settings2 />
         </Icon>
@@ -485,7 +584,7 @@ function App() {
           <div className="warning" role="status">
             {msg ||
               warning ||
-              "No detailed route. Following a direct terrain path. Choose Transport to connect a router or import GPX."}
+              "No detailed route. Marked legs follow direct terrain paths. Check routing in Settings or import GPX."}
           </div>
         )}
         <div className="player">
@@ -598,11 +697,51 @@ function App() {
             <b className="head" style={{ left: percent + "%" }} />
           </div>
         </div>
+        {routed && (
+          <div className="routeCredits">
+            <a
+              href="https://www.openstreetmap.org/copyright"
+              target="_blank"
+              rel="noreferrer"
+            >
+              © OpenStreetMap contributors
+            </a>{" "}
+            · OSRM ·{" "}
+            <a
+              href="https://www.openstreetmap.org/fixthemap"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Fix the map
+            </a>
+          </div>
+        )}
         <button className="credits" onClick={() => modal("Map credits")}>
           <Info size={12} />
           Natural Earth · NOAA · Solar System Scope · GeoNames · Mapzen
         </button>
       </main>
+      {roads.consent && (
+        <Modal
+          title="Use real roads for ground legs?"
+          close={() => decide(false)}
+        >
+          <p>
+            Only the start and end coordinates of each leg are sent to the
+            routing service.
+          </p>
+          <p>
+            Routes are cached on this device. The default service, FOSSGIS, logs
+            requests. You can change this choice and the service in Settings.
+          </p>
+          <button autoFocus className="primary" onClick={() => decide(true)}>
+            Use real roads
+          </button>
+          <button className="secondary" onClick={() => decide(false)}>
+            Use direct paths
+          </button>
+        </Modal>
+      )}
       {panel === "Settings" && <Settings close={close} />}
       {panel === "Map credits" && (
         <Modal title={panel} close={close}>

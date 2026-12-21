@@ -19,22 +19,20 @@ test("twelve browser MP4 exports decode and match frame and time expectations", 
   await ready(page);
   await page.locator(".project").click();
   await page.getByText("New project").click();
-  await page
-    .locator("input[type=file]")
-    .setInputFiles({
-      name: "Alps.geojson",
-      mimeType: "application/json",
-      buffer: Buffer.from(
-        JSON.stringify({
-          type: "FeatureCollection",
-          features: route.map((p) => ({
-            type: "Feature",
-            properties: { name: p.name },
-            geometry: { type: "Point", coordinates: [p.lon, p.lat] },
-          })),
-        }),
-      ),
-    });
+  await page.locator("input[type=file]").setInputFiles({
+    name: "Alps.geojson",
+    mimeType: "application/json",
+    buffer: Buffer.from(
+      JSON.stringify({
+        type: "FeatureCollection",
+        features: route.map((p) => ({
+          type: "Feature",
+          properties: { name: p.name },
+          geometry: { type: "Point", coordinates: [p.lon, p.lat] },
+        })),
+      }),
+    ),
+  });
   await page.getByText("Motion", { exact: true }).click();
   await page.getByRole("slider", { name: "Travel speed" }).press("End");
   for (const mode of ["plane", "car"]) {
@@ -42,6 +40,7 @@ test("twelve browser MP4 exports decode and match frame and time expectations", 
       await page.getByText("Route", { exact: true }).click();
       await page.getByText("Airplane", { exact: true }).click();
       await page.getByText("Car", { exact: true }).click();
+      await page.getByText("Use direct paths").click();
     }
     await page.getByText("Style", { exact: true }).click();
     for (const theme of themes) {
@@ -68,7 +67,9 @@ test("twelve browser MP4 exports decode and match frame and time expectations", 
           file,
         ]).toString(),
       ).streams[0];
-      const count = Math.ceil(timeline(route, 3).duration * 24);
+      const count = Math.ceil(
+        timeline([route[0], { ...route[1], mode }], { pace: 16 }).duration * 24,
+      );
       expect(probe).toMatchObject({
         codec_name: "h264",
         width: 640,
@@ -93,7 +94,7 @@ test("twelve browser MP4 exports decode and match frame and time expectations", 
         "error",
         "-y",
         "-ss",
-        "4.2",
+        "1.4",
         "-i",
         file,
         "-frames:v",

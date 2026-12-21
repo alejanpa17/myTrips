@@ -1,10 +1,17 @@
-import themes from "./themes.json";
-import { defaultTiming, sample, type Stop } from "./timeline";
-export { themes };
+import { defaultMotion, sample, type Stop } from "./timeline";
+import presets from "./themes.json";
+export const themes = presets.map((t) => ({
+  ...t,
+  labelTint: t.style === 4 ? "#fffdf6" : "#08172c",
+  labelOpacity: t.style === 4 ? 0.58 : 0.55,
+  labelRadius: 24,
+  labelPadding: 13,
+}));
 export const defaults = {
   theme: themes[0],
   miles: false,
-  highlight: defaultTiming,
+  ...defaultMotion,
+  reveal: 0.25,
   countries: {} as Record<string, string>,
   borders: true,
   admin: false,
@@ -16,7 +23,6 @@ export const defaults = {
   altitude: 1,
   scale: 1,
   paint: "#ff550f",
-  pace: 1,
   rotation: 0,
   zoom: 1,
   pitch: 1,
@@ -29,6 +35,9 @@ export const sources = {
   dem: "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png",
   imagery: "",
   routing: "",
+  cycling: "",
+  walking: "",
+  roads: null as boolean | null,
   search: "",
   key: "",
   detail: false,

@@ -93,12 +93,44 @@ export const distanceUnits = (km: number, miles = false) =>
   Math.round(miles ? km / 1.609344 : km);
 export const formatUnits = (value: number, miles = false) =>
   Math.round(value).toLocaleString("en-US") + (miles ? " mi" : " km");
+export const defaultMotion = {
+  pace: 4.5,
+  minLeg: 1,
+  maxLeg: 7,
+  transition: 0.45,
+  intro: 0.35,
+  outro: 4.8,
+  vehicleFade: 0.5,
+  burst: "strong" as "off" | "subtle" | "strong",
+  highlight: defaultTiming,
+};
+type Motion = typeof defaultMotion;
+export function legDuration(km: number, air: boolean, motion: Motion) {
+  // Keep the original speed scale so a 4.5 setting is 1.5 times the old 3.
+  const seconds = air
+    ? 4.45 + 1.37 * Math.log1p(km / 300)
+    : 5 + 3.25 * Math.log1p(km / 45);
+  return clamp(
+    seconds / motion.pace,
+    motion.minLeg,
+    Math.max(motion.minLeg, motion.maxLeg),
+  );
+}
+// Integrate a smooth velocity ramp at the ends, preserving constant road speed at cruise.
+function roadProgress(t: number): number {
+  const r = 0.08;
+  if (t > 1 - r) return 1 - roadProgress(1 - t);
+  if (t >= r) return (t - r / 2) / (1 - r);
+  const x = t / r;
+  return (r * x * x * x * (1 - x / 2)) / (1 - r);
+}
 export function timeline(
   input: Stop[],
-  pace = 1,
-  timing: Timing = defaultTiming,
+  options: Partial<Motion> = {},
   locate?: (p: Stop) => string,
 ) {
+  const motion = { ...defaultMotion, ...options };
+  const timing = motion.highlight;
   const stops = locate ? input.map((s) => ({ ...s, cc: locate(s) })) : input;
   const { fadeIn, hold, fadeOut } = timing;
   const flash = fadeIn + hold + fadeOut;
@@ -110,12 +142,13 @@ export function timeline(
       air = flying(b.mode);
     const route = path([a, ...(!air && b.track?.length ? b.track : []), b]);
     const start = duration;
-    const takeoff = start + (i === 0 ? Math.max(1.1, flash) : 1.1);
-    const travel = (4.45 + Math.log1p(route.km / 300) * 1.37) / pace;
+    const takeoff =
+      start + (i === 0 ? motion.intro : Math.max(0.1, motion.transition));
+    const travel = legDuration(route.km, air, motion);
     const landing = takeoff + travel;
     const first = !!b.cc && !visits.has(b.cc);
     if (first) visits.set(b.cc, landing);
-    duration = landing + Math.max(2.55, first ? flash : 0);
+    duration = landing;
     return {
       a,
       b,
@@ -130,7 +163,8 @@ export function timeline(
     };
   });
   const closing = duration;
-  if (legs.length) duration += 7.5;
+  if (legs.length) duration += motion.outro;
+  const events = [...visits.entries()];
   const countries = [...visits.keys()];
   const destinations = [
     ...new Map(
@@ -171,46 +205,51 @@ export function timeline(
     const elapsed = leg ? time - leg.start : 0;
     const u = leg ? clamp(elapsed / leg.seconds) : 0;
     const travel = leg ? clamp((time - leg.takeoff) / leg.travel) : 0;
-    const progress = ease(travel);
+    const progress = leg?.air ? ease(travel) : roadProgress(travel);
     const normal =
       leg?.route.at(progress) ?? unit(stops[0] ?? { lat: 30, lon: 5 });
-    const landed = leg ? time - leg.landing : -1;
+    // Each touchdown starts the next chapter. Effects from the preceding
+    // chapter keep their own clocks and never delay subsequent movement.
+    const arrival = leg && time >= closing ? leg : legs[i - 1];
+    const landed = arrival ? time - arrival.landing : -1;
     const overview = legs.length ? Math.max(0, time - closing) : 0;
     const phase = !leg
       ? "idle"
       : time >= closing
         ? "overview"
-        : landed >= 0
-          ? "landed"
-          : time >= leg.takeoff
-            ? "travel"
-            : time >= leg.takeoff - 0.62
-              ? "spawn"
-              : i
-                ? "transition"
-                : "opening";
-    const spawn = leg ? clamp((time - leg.takeoff + 0.62) / 0.54) : 0;
-    const opacity = 1 - ease(landed / 0.5);
-    const scale = (1 - (1 - spawn) ** 3) * opacity;
-    const card = ease(landed / 0.32) * (1 - ease((landed - 2.1) / 0.4));
-    const count = ease(landed / 0.6);
-    const highlight =
-      landed >= 0 && leg?.first
-        ? leg.b.cc
-        : i === 0 && time < flash
-          ? stops[0]?.cc
-          : "";
-    const age = landed >= 0 ? landed : time;
+        : time >= leg.takeoff
+          ? "travel"
+          : i
+            ? "transition"
+            : "opening";
+    const moving = leg ? time - leg.takeoff : -1;
+    const opacity = phase === "travel" ? ease(moving / motion.vehicleFade) : 0;
+    const scale = opacity > 0 ? 0.85 + 0.15 * opacity : 0;
+    const outgoing = arrival && landed < 0.1 - 1e-9 ? arrival : undefined;
+    const shrink = outgoing ? 1 - ease(landed / 0.1) : 0;
+    const distanceAlpha =
+      ease(landed / 0.12) * (1 - ease((landed - 0.9) / 0.3));
+    const count = ease(landed / 0.3);
+    const force =
+      motion.burst === "off" ? 0 : motion.burst === "strong" ? 1 : 0.5;
+    const burst = force * ease(landed / 0.1) * (1 - ease((landed - 0.1) / 0.4));
+    const ring = landed >= 0 ? force * (1 - clamp(landed / 0.5)) ** 2 : 0;
+    const pulse =
+      phase === "travel" ? Math.sin(Math.PI * clamp(moving / 0.42)) ** 2 : 0;
+    // Never carry an earlier country over a return landing.
+    const event = events.findLast(
+      ([, start]) => start <= time && start >= (arrival?.landing ?? 0),
+    );
+    const remaining = leg && time < closing ? leg.landing - time : Infinity;
+    const age = event ? time - event[1] : Infinity;
+    const highlight = event && age < flash ? event[0] : "";
     const intensity = highlight
-      ? ease(age / fadeIn) * (1 - ease((age - fadeIn - hold) / fadeOut))
+      ? ease(age / fadeIn) *
+        (1 - ease((age - fadeIn - hold) / fadeOut)) *
+        ease(remaining / Math.min(0.4, fadeOut))
       : 0;
-    const arrivalPulse =
-      time * 0.77 +
-      (leg
-        ? leg.travel * (travel ** 3 - 0.5 * travel ** 4) + Math.max(0, landed)
-        : 0);
-    const pins = leg ? [leg.a, leg.b] : stops;
-    const active = [...new Map(pins.map((s) => [stopKey(s), s])).values()];
+    const markers = leg ? [leg.a, leg.b] : stops;
+    const active = [...new Map(markers.map((s) => [stopKey(s), s])).values()];
     const visited = [
       ...new Map(stops.slice(0, i).map((s) => [stopKey(s), s])).values(),
     ].filter((s) => !active.some((p) => stopKey(p) === stopKey(s)));
@@ -218,7 +257,12 @@ export function timeline(
       leg,
       i,
       u,
-      arrivalPulse,
+      arrival,
+      outgoing,
+      shrink,
+      burst,
+      ring,
+      pulse,
       normal,
       progress,
       travel,
@@ -227,11 +271,13 @@ export function timeline(
       phase,
       scale,
       opacity,
-      card,
+      distanceAlpha,
       count,
       highlight,
       intensity,
       overview,
+      // Stretch the closing choreography with the outro, keeping landing effects in seconds.
+      finale: (overview * 7.5) / motion.outro,
       active,
       visited,
     };

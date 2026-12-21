@@ -3,7 +3,37 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#fc602d" />
+    <meta name="theme-color" content="#ffffff" />
+    <script>
+      (() => {
+        let choice = "system";
+        try {
+          choice = localStorage.getItem("appearance") || choice;
+        } catch {}
+        const media = matchMedia("(prefers-color-scheme: dark)");
+        const root = document.documentElement;
+        function apply() {
+          const dark =
+            choice === "dark" || (choice === "system" && media.matches);
+          root.dataset.appearance = choice;
+          root.classList.toggle("dark", dark);
+          root.style.colorScheme = dark ? "dark" : "light";
+          root.style.backgroundColor = dark ? "#111723" : "#f5f6f9";
+          document.querySelector('meta[name="theme-color"]').content = dark
+            ? "#192233"
+            : "#ffffff";
+        }
+        apply();
+        media.addEventListener("change", apply);
+        window.addEventListener("appearance", (event) => {
+          choice = event.detail;
+          try {
+            localStorage.setItem("appearance", choice);
+          } catch {}
+          apply();
+        });
+      })();
+    </script>
     <link rel="manifest" href="./manifest.webmanifest" />
     <title>Travel Wrapped · Trip studio</title>
     <link rel="icon" href="./mark.svg" />

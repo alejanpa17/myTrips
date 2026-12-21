@@ -5,7 +5,8 @@ import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
 import { countryLookup } from "./countries";
 import { timeline, unit, distanceUnits, type Stop } from "./timeline";
-import { framing } from "./camera";
+import { aboveDot, distanceText } from "./story";
+import { framing, heading, revealAmount } from "./camera";
 import type { Country } from "./atlas";
 const stops: Stop[] = [
   {
@@ -70,16 +71,16 @@ test("first visits and per-leg counts survive arbitrary seeks and a repeated arr
   expect(film.countries).toEqual(["ES", "DE", "TH"]);
   expect(film.destinations).toHaveLength(3);
   expect(film.frame(0.9).highlight).toBe("ES");
-  expect(film.frame(film.duration).overview).toBeCloseTo(7.5);
+  expect(film.frame(film.duration).overview).toBeCloseTo(4.8);
   expect(film.frame(film.duration).scale).toBe(0);
   for (const i of [2, 0, 1, 2]) {
     const l = film.legs[i];
-    const arrival = film.frame(l.landing + 0.3);
+    const arrival = film.frame(l.landing + 0.15);
     expect(arrival.highlight).toBe(["DE", "TH", ""][i]);
     expect(arrival.count).toBeCloseTo(0.5);
     expect(film.frame(l.landing + 0.61).count).toBe(1);
-    expect(film.frame(l.landing + 2).card).toBe(1);
-    expect(film.frame(l.landing + 2.51).card).toBe(0);
+    expect(film.frame(l.landing + 0.89).distanceAlpha).toBe(1);
+    expect(film.frame(l.landing + 1.201).distanceAlpha).toBe(0);
     expect(film.frame(l.takeoff - 0.1).active.map((p) => p.code)).toEqual([
       l.a.code,
       l.b.code,
@@ -89,25 +90,138 @@ test("first visits and per-leg counts survive arbitrary seeks and a repeated arr
     );
   }
 });
-test("plane, car and plane spawn independently and disappear before each handoff", () => {
+test("touchdown collapses the previous model before the burst settles", () => {
+  for (const l of film.legs) {
+    const sample = (t: number) => film.frame(l.landing + t);
+    expect(sample(0).outgoing).toBe(l);
+    expect(sample(0.05).shrink).toBeCloseTo(0.5);
+    expect(sample(0.1).outgoing).toBeUndefined();
+    expect(sample(0.1).burst).toBeCloseTo(1);
+    expect(sample(0.1).ring).toBeGreaterThan(sample(0.3).ring);
+    expect(sample(0.5).burst).toBeCloseTo(0);
+    expect(sample(0.5).ring).toBeCloseTo(0);
+    expect(sample(0.31).distanceAlpha).toBe(1);
+    expect(sample(1.05).distanceAlpha).toBeCloseTo(0.5);
+  }
+  for (const burst of ["off", "subtle", "strong"] as const) {
+    const f = timeline(stops, { burst });
+    expect(f.frame(f.legs[0].landing + 0.1).burst).toBeCloseTo(
+      { off: 0, subtle: 0.5, strong: 1 }[burst],
+    );
+  }
+});
+test("motion begins during the fade and never waits on the landing effects", () => {
   const mixed = timeline(
     stops.map((s, i) => (i === 2 ? { ...s, mode: "car" } : s)),
-    1,
-    { fadeIn: 0.5, hold: 3, fadeOut: 0.9 },
+    {
+      transition: 0.35,
+      vehicleFade: 0.6,
+      highlight: { fadeIn: 0.5, hold: 6, fadeOut: 0.9 },
+    },
   );
-  expect(mixed.frame(0.25).intensity).toBeCloseTo(0.5);
-  for (const l of mixed.legs) {
-    expect(mixed.frame(l.takeoff - 0.7).scale).toBe(0);
-    expect(mixed.frame(l.takeoff - 0.35).phase).toBe("spawn");
-    expect(mixed.frame(l.takeoff).scale).toBe(1);
-    expect(mixed.frame(l.takeoff + l.travel / 2).progress).toBeCloseTo(0.5);
-    expect(mixed.frame(l.landing).phase).toBe("landed");
-    expect(mixed.frame(l.landing + 0.25).opacity).toBeCloseTo(0.5);
-    expect(mixed.frame(l.landing + 0.51).scale).toBe(0);
+  for (const [i, l] of mixed.legs.entries()) {
+    expect(mixed.frame(l.takeoff).opacity).toBe(0);
+    const moving = mixed.frame(l.takeoff + 0.3);
+    expect(moving.opacity).toBeCloseTo(0.5);
+    expect(moving.scale).toBeCloseTo(0.925);
+    expect(moving.progress).toBeGreaterThan(0);
+    expect(moving.pulse).toBeGreaterThan(0);
+    expect(mixed.frame(l.takeoff + 0.61).opacity).toBe(1);
+    if (i === 0) continue;
+    expect(l.takeoff - mixed.legs[i - 1].landing).toBeCloseTo(0.35);
+    expect(moving.arrival).toBe(mixed.legs[i - 1]);
+    expect(moving.distanceAlpha).toBe(1);
+    expect(moving.highlight).toBe(l.a.cc);
+    const overlap = mixed.frame(l.takeoff + 0.05);
+    expect(overlap.opacity).toBeGreaterThan(0);
+    expect(overlap.burst).toBeGreaterThan(0);
   }
-  expect(mixed.frame(mixed.legs[1].start + 0.1).phase).toBe("transition");
-  expect(mixed.frame(mixed.legs[1].takeoff).leg.b.mode).toBe("car");
-  expect(mixed.frame(mixed.legs[2].takeoff).leg.b.mode).toBe("plane");
+  expect(mixed.duration).toBeCloseTo(
+    timeline(mixed.stops, { transition: 0.35 }).duration,
+  );
+});
+test("speed 4.5, 1 second floor, logarithmic duration and configurable caps", () => {
+  const old = timeline(stops, { pace: 3 });
+  for (const [i, l] of film.legs.entries()) {
+    expect(old.legs[i].travel / l.travel).toBeCloseTo(1.5);
+    if (i) expect(l.takeoff - film.legs[i - 1].landing).toBeCloseTo(0.45);
+  }
+  expect(film.legs[0].travel).toBeCloseTo(1.534, 3);
+  expect(film.legs[1].travel).toBeCloseTo(2.028, 3);
+  for (const mode of ["plane", "car"]) {
+    const route = stops.map((s) => ({ ...s, mode }));
+    expect(
+      timeline([route[0], { ...route[0], lat: 41 }], { pace: 16 }).legs[0]
+        .travel,
+    ).toBe(1);
+    expect(timeline(route, { pace: 16, minLeg: 2.5 }).legs[1].travel).toBe(2.5);
+    const slow = timeline(route, {
+      pace: 0.4,
+      maxLeg: 4,
+      intro: 0.15,
+      outro: 3,
+    });
+    expect(slow.duration).toBeCloseTo(0.15 + 12 + 0.9 + 3);
+  }
+});
+test("labels stay centered above dots, lift over obstacles and hide if clipped", () => {
+  expect(aboveDot(180, 120, 110, 40, [], 360)).toEqual({ x: 180, y: 85 });
+  expect(
+    aboveDot(180, 120, 110, 40, [[180, 120, 90, 90]], 360)!.y + 20,
+  ).toBeLessThan(75);
+  expect(aboveDot(180, 30, 110, 40, [], 360)).toBeUndefined();
+  expect(aboveDot(10, 80, 110, 40, [], 360)).toBeUndefined();
+  expect(distanceText(1496, 1, false)).toBe("+1,496 km");
+  expect(distanceText(1496, 1, true)).toBe("+930 mi");
+  expect(distanceText(1496, 0.5, false)).toBe("+748 km");
+});
+test("camera follows the vehicle within 2% of the frame and zoom changes smoothly", () => {
+  for (const l of film.legs) {
+    for (const aspect of [9 / 16, 1, 16 / 9]) {
+      let last = 0;
+      for (let j = 0; j <= 60; j++) {
+        const t = l.takeoff + (l.travel * j) / 60,
+          view = framing(film, t, aspect, 1, 1, 0);
+        expect(
+          view.center.distanceTo(film.frame(t).normal) /
+            (0.65 * view.distance * Math.min(1, aspect)),
+        ).toBeLessThan(0.02);
+        if (last)
+          expect(Math.abs(view.distance / last - 1)).toBeLessThan(0.145);
+        last = view.distance;
+      }
+    }
+  }
+});
+test("a far arrival fades on approach, a nearby stop starts visible", () => {
+  const amount = (f: typeof film, t: number) =>
+    revealAmount(f, t, 9 / 16, 1, 1, 0.25, 1);
+  const l = film.legs[1];
+  expect(amount(film, l.start)).toBe(0);
+  expect(amount(film, l.takeoff + l.travel * 0.5)).toBe(0);
+  const fade = Array.from({ length: 300 }, (_, j) =>
+    amount(film, l.takeoff + (l.travel * j) / 300),
+  );
+  expect(fade.filter((a) => a > 0 && a < 1).length).toBeGreaterThan(15);
+  expect(fade.at(-1)).toBe(1);
+  const near = timeline([stops[0], { ...stops[0], lat: stops[0].lat + 0.001 }]);
+  expect(amount(near, 0)).toBe(1);
+});
+test("arc length controls road speed even across a sharp corner", () => {
+  const f = timeline([
+    { ...stops[0], lat: 0, lon: 0 },
+    { ...stops[1], lat: 1, lon: 1, mode: "car", track: [{ lat: 0, lon: 1 }] },
+  ]);
+  const l = f.legs[0];
+  for (const t of [0.1, 0.25, 0.5, 0.75, 0.9]) {
+    const p = (t - 0.04) / 0.92;
+    const state = f.frame(l.takeoff + t * l.travel);
+    expect(state.progress).toBeCloseTo(p, 8);
+    expect(state.normal.distanceTo(l.route.at(p))).toBeLessThan(1e-8);
+  }
+  expect(
+    heading(l, 0.4999, 0.02).dot(heading(l, 0.5001, 0.02)),
+  ).toBeGreaterThan(0.99);
 });
 test("camera joins stay continuous across handoffs and closing frame fits every stop", () => {
   for (const aspect of [9 / 16, 1, 16 / 9]) {

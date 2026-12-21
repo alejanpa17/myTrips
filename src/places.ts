@@ -1,5 +1,5 @@
 import { type Point, type Stop, clamp } from "./timeline";
-import type { Sources } from "./config";
+
 type Row = [string, string, number, number, string, string, string];
 export type Place = Stop & { description?: string };
 export const region = new Intl.DisplayNames(["en"], { type: "region" });
@@ -171,37 +171,4 @@ export function importTrip(text: string, name: string): Stop[] {
   if (!stops.length || !stops.every(valid))
     throw Error("Use GeoJSON points or a LineString.");
   return stops;
-}
-export async function road(a: Stop, b: Stop, s: Sources) {
-  const profile =
-    b.mode === "walking"
-      ? "walking"
-      : b.mode === "bicycle"
-        ? "cycling"
-        : "driving";
-  const endpoint = new URL(
-    s.routing.replace("{key}", encodeURIComponent(s.key)),
-    location.href,
-  );
-  endpoint.pathname =
-    endpoint.pathname.replace(/\/$/, "") +
-    "/route/v1/" +
-    profile +
-    "/" +
-    a.lon +
-    "," +
-    a.lat +
-    ";" +
-    b.lon +
-    "," +
-    b.lat;
-  endpoint.searchParams.set("overview", "full");
-  endpoint.searchParams.set("geometries", "geojson");
-  const response = await fetch(endpoint, {
-    signal: AbortSignal.timeout(12000),
-    referrerPolicy: "no-referrer",
-  });
-  const pts = pairs((await response.json()).routes[0].geometry.coordinates);
-  if (!pts.length || !pts.every(valid)) throw Error();
-  return pts;
 }

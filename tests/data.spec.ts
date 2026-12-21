@@ -39,7 +39,7 @@ test("service failures keep local lookup, terrain, imagery and direct paths avai
   await page
     .getByLabel(/Earth image URL/)
     .fill("https://providers.invalid/image.jpg");
-  await page.getByLabel(/OSRM base/).fill("https://providers.invalid");
+  await page.getByLabel(/Driving OSRM base/).fill("https://providers.invalid");
   await page
     .getByLabel(/Geocoder URL/)
     .fill("https://providers.invalid/find?q={q}");
@@ -61,13 +61,9 @@ test("service failures keep local lookup, terrain, imagery and direct paths avai
   await page.getByLabel("Close", { exact: true }).click();
   await page.locator(".segment button").click();
   await page.locator(".modes").getByText("Car", { exact: true }).click();
-  await page.locator(".segment button").click();
   expect(requests.filter((x) => x.includes("/route/"))).toHaveLength(0);
-  await page.getByText("Send these two endpoints to your router").click();
-  await expect(page.getByRole("alert")).toContainText(
-    "Road routing unavailable",
-  );
-  expect(requests.filter((x) => x.includes("/route/"))).toHaveLength(1);
-  await page.getByLabel("Close", { exact: true }).click();
+  await page.getByText("Use real roads", { exact: true }).click();
   await expect(page.getByLabel("Play", { exact: true })).toBeEnabled();
+  await expect(page.locator(".routeWarning")).toContainText("Direct");
+  expect(requests.filter((x) => x.includes("/route/"))).toHaveLength(3);
 });

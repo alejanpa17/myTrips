@@ -1,10 +1,43 @@
 # Validation record
 
-Tested 19–20 December 2026 on Windows with Node 24, Chromium through Playwright 1.66.1, WebGL2 and the installed FFmpeg and FFprobe test binaries. Tests exercise the static production build. Hardware acceleration, installed fonts, browser codecs and provider responses can vary.
+## Round 4 · Labels, landing and speed
 
-## Round 2 acceptance
+Tested 21 December 2026 on Windows in Chromium against the production build. Generated media stays local in `samples/`. These runs replace the earlier files with the same names.
 
-The [portrait export](samples/Madrid-Munich-Bangkok-Munich.mp4) uses MAD → MUC → BKK → MUC at the default speed. The [contact sheet](samples/Madrid-Munich-Bangkok-Munich.jpg) shows 15 decoded frames in time order. Generated files stay local in `samples/`.
+The [Madrid → Munich → Bangkok → Munich film](samples/Madrid-Munich-Bangkok-Munich.mp4) is 1080 × 1920 H.264 at 30 fps. FFprobe counted 350 frames and measured 11.666667 seconds. FFmpeg decoded the full MP4. All 20 [sampled frames](samples/Madrid-Munich-Bangkok-Munich.jpg) matched the preview pixel for pixel at the WebCodecs input, before lossy encoding.
+
+| Leg | Travel | Landing | Distance text |
+| --- | ---: | ---: | ---: |
+| Madrid → Munich | 1.534 s | 1.884 s | +1,496 km |
+| Munich → Bangkok | 2.028 s | 4.361 s | +8,800 km |
+| Bangkok → Munich | 2.028 s | 6.839 s | +8,800 km |
+
+The default speed is 4.5 with a 1 second minimum and 7 second maximum. The two gaps take 0.45 seconds each. The 0.5 second fade starts with movement. The overview shows 19,096 km. The flight back retraces the dimmer completed trail.
+
+All 25 Vitest cases passed, including duration limits, road speed through corners, arrival timing, the departure fade, anchored label placement and miles. The browser test in `tests/motion.spec.ts` measured the flag and city pill above the Munich dot and the unboxed distance below it, checked Minimal Light colors and opacity, and verified saved settings after reload. The export test in `tests/story.spec.ts` compares the frames and checks the MP4 stream.
+
+The [Innsbruck → Prague car export](samples/Innsbruck-Prague.mp4) also passed. FFprobe counted 244 H.264 frames at 1280 × 720, 30 fps and 8.133333 seconds. All 10 [sampled road frames](samples/Innsbruck-Prague.jpg) matched before compression. In total six targeted browser tests passed, including offline editing, imported tracks and direct-path export.
+
+## Round 3 · Historical results
+
+Tested 21 December 2026 on Windows with the production build in Chromium. The MP4 files and contact sheets are local outputs in `samples/`.
+
+| Film | H.264 at 30 fps | Decoded frames | Duration | Preview samples |
+| --- | --- | ---: | ---: | ---: |
+| [Madrid → Munich → Bangkok → Munich](samples/Madrid-Munich-Bangkok-Munich.mp4) | 1080 × 1920 | 1,036 | 34.533333 s | [15 frames](samples/Madrid-Munich-Bangkok-Munich.jpg) |
+| [Innsbruck → Prague by car](samples/Innsbruck-Prague.mp4) | 1280 × 720 | 646 | 21.533333 s | [10 frames](samples/Innsbruck-Prague.jpg) |
+
+The two intermediate landings start the next leg after 0.6 seconds. Each outgoing vehicle fades over 0.4 seconds. The distance card and first-visit highlights run while the next vehicle moves. The three cards show 1,496 km, 8,800 km and 8,800 km. Munich counts once in the summary.
+
+The road sample uses 7,468 points returned by the [FOSSGIS routing service](https://routing.openstreetmap.de/about.html) for the Innsbruck and Prague city centers. The film measures 548 km along the spherical path. Routing uses OSRM and [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright). The test saves the response locally, populates the app cache and reloads offline before rendering. To reproduce it, follow [the sample instructions](README.md#test-and-generate-samples).
+
+Both exports were checked with FFprobe and decoded with FFmpeg. Each preview canvas was compared at matching resolution and time against the image passed to WebCodecs. An initial mismatch in the flag pixels was resolved by decoding the atlas to an ImageBitmap and keeping the overlay on a consistent rasterization path. All 25 sampled frames matched exactly before H.264 compression. The contact sheets show frames decoded from the finished videos.
+
+All 22 Vitest tests and nine targeted Playwright tests passed. Vitest covers camera tracking, approach timing for near and far stops, mixed vehicle transitions, constant-distance road sampling, smoothed turns, route caching, backoff and track priority. Browser checks cover appearance before first paint, persistence, changes to the system preference, color contrast, unchanged film pixels, automatic routing after consent, offline reload, repeated exports, simulated provider failure and an [offline direct-path export](samples/portrait.mp4).
+
+## Round 2 · Historical results
+
+Tested 19–20 December 2026. The Round 3 sample run reuses the Madrid filenames. The older timings and marker behavior below describe the previous build.
 
 | Check | Evidence |
 | --- | --- |
@@ -28,11 +61,11 @@ Run `npm ci`, `npx playwright install chromium` and `npm run check`. The latter 
 
 ## Coverage
 
-* Fifteen unit tests cover geodesics, the date line, poles, antipodes, repeated stops, arc-length interpolation, exact endpoint elevation, spline endpoints, retaining turns, terrain grid interpolation, aliases, track reversal, unit conversion, country detection from bundled polygons, the leg state machine and camera continuity.
-* In addition to the story test, nine Playwright tests cover a 365-stop editable itinerary, deliberate service failures, project switching, bulk input, undo and redo, offline reload, map clicks, GPX, all 13 transport modes, repeatable canvas pixels after seeking, mobile viewport layout, mountain regions, a simulated OSRM service and video exports. The simulated router receives one selected pair only after clicking the dedicated action. No requests to real geocoders or public OSRM demo servers are necessary.
+* Twenty-five unit tests cover geodesics, the date line, poles, antipodes, repeated stops, arc-length interpolation, exact endpoint elevation, spline endpoints, retaining turns, terrain grid interpolation, aliases, track reversal, unit conversion, country detection from bundled polygons, the leg state machine and camera continuity.
+* Playwright tests cover a 365-stop editable itinerary, deliberate service failures, project switching, bulk input, undo and redo, offline reload, map clicks, GPX, all 13 transport modes, repeatable canvas pixels after seeking, mobile viewport layout, mountain regions, a simulated OSRM service and video exports. The simulated router receives one coordinate pair after consent. Two downloads, an offline reload and a reconnect leave the request count at one. No requests to real geocoders or public OSRM demo servers are necessary.
 * Run `npx playwright test tests/evenes.spec.ts` after building to exercise Evenes → Madrid → Munich. The tests enter EVE, MAD and MUC offline, check both flights and their combined 4,836 km, advance the preview to Madrid, then export the entire trip and count the decoded frames.
 * The local directory has 34,296 city and 12,000 airport records. The browser test for a 365-stop year uses repeated airport codes. It seeks to the final leg, reverses and reloads. Full-duration encoding of that itinerary was not attempted.
-* A local deployment check served the build from `/myTrips/`, waited for service worker activation, disabled network access and reloaded. It found 371 cached assets, four demo stops and an enabled export control, with no requests outside the application path.
+* A local deployment check served the build from `/myTrips/`, waited for service worker activation, disabled network access and reloaded. It found 372 cached assets, four demo stops and an enabled export control, with no requests outside the application path.
 * The first vertical slice used a two-stop map, animated plane and browser H.264 export. FFprobe reported 640×360, 24 fps, 60 frames and 2.5 seconds before the editor and other vehicles were added.
 
 ## Round 2 browser exports

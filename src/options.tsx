@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Check } from "lucide-react";
 import { themes, type Options, type Sources } from "./config";
+import { endpoints } from "./routing";
 import { change, configure, useStore } from "./store";
 import { Modal } from "./ui";
 import type { Studio } from "./studio";
@@ -73,9 +74,80 @@ export function Look({ motion, studio }: { motion: boolean; studio?: Studio }) {
           label="Travel speed"
           value={o.pace}
           min={0.4}
-          max={3}
+          max={16}
           set={(pace) => update({ pace })}
         />
+        <Slider
+          label="Minimum leg duration (s)"
+          value={o.minLeg}
+          min={1}
+          max={7}
+          step={0.1}
+          set={(minLeg) =>
+            update({ minLeg, maxLeg: Math.max(minLeg, o.maxLeg) })
+          }
+        />
+        <Slider
+          label="Maximum leg duration (s)"
+          value={o.maxLeg}
+          min={1}
+          max={16}
+          step={0.1}
+          set={(maxLeg) =>
+            update({ maxLeg, minLeg: Math.min(maxLeg, o.minLeg) })
+          }
+        />
+        <Slider
+          label="Gap between legs (s)"
+          value={o.transition}
+          min={0.1}
+          max={1.5}
+          set={(transition) => update({ transition })}
+        />
+        <Slider
+          label="Intro length (s)"
+          value={o.intro}
+          max={3}
+          set={(intro) => update({ intro })}
+        />
+        <Slider
+          label="Outro length (s)"
+          value={o.outro}
+          min={3}
+          max={10}
+          step={0.1}
+          set={(outro) => update({ outro })}
+        />
+        <h3>Arrivals & departures</h3>
+        <label className="field">
+          Landing burst intensity
+          <select
+            value={o.burst}
+            onChange={(e) =>
+              update({ burst: e.target.value as Options["burst"] })
+            }
+          >
+            <option value="off">Off</option>
+            <option value="subtle">Subtle</option>
+            <option value="strong">Strong</option>
+          </select>
+        </label>
+        <Slider
+          label="Vehicle fade-in duration (s)"
+          value={o.vehicleFade}
+          min={0.1}
+          max={1}
+          set={(vehicleFade) => update({ vehicleFade })}
+        />
+        <Slider
+          label="Label background opacity (%)"
+          value={Math.round(t.labelOpacity * 100)}
+          min={0}
+          max={100}
+          step={1}
+          set={(n) => tune({ labelOpacity: n / 100 })}
+        />
+        <h3>Camera</h3>
         <Slider
           label="Camera zoom"
           value={o.zoom}
@@ -96,6 +168,14 @@ export function Look({ motion, studio }: { motion: boolean; studio?: Studio }) {
           max={60}
           step={1}
           set={(rotation) => update({ rotation })}
+        />
+        <Slider
+          label="Reveal destination (% remaining)"
+          value={Math.round(o.reveal * 100)}
+          min={5}
+          max={60}
+          step={5}
+          set={(n) => update({ reveal: n / 100 })}
         />
         <h3>Country highlight</h3>
         {(["fadeIn", "hold", "fadeOut"] as const).map((key, i) => (
@@ -242,6 +322,30 @@ export function Look({ motion, studio }: { motion: boolean; studio?: Studio }) {
           }
         </Toggle>
       ))}
+      <h3>Label background</h3>
+      <label className="row">
+        Tint
+        <input
+          type="color"
+          value={t.labelTint}
+          onChange={(e) => tune({ labelTint: e.target.value })}
+        />
+      </label>
+      <Slider
+        label="Corner radius"
+        value={t.labelRadius}
+        max={30}
+        step={1}
+        set={(labelRadius) => tune({ labelRadius })}
+      />
+      <Slider
+        label="Padding"
+        value={t.labelPadding}
+        min={5}
+        max={24}
+        step={1}
+        set={(labelPadding) => tune({ labelPadding })}
+      />
       <h3>Palette</h3>
       {(["ocean", "land", "route", "labels", "border", "visited"] as const).map(
         (k) => (
@@ -349,36 +453,51 @@ export function Settings({ close }: { close: () => void }) {
       <Toggle value={miles} set={units}>
         Use miles for this project
       </Toggle>
+      <h3>Road routing</h3>
+      <Toggle value={s.roads !== false} set={(roads) => set({ ...s, roads })}>
+        Use real roads automatically
+      </Toggle>
+      <p>
+        Only leg endpoints are shared after permission. Leave a field blank to
+        use FOSSGIS. Routes are cached locally.
+      </p>
+      {(["routing", "cycling", "walking"] as const).map((key, i) => (
+        <label className="field" key={key}>
+          {["Driving", "Cycling", "Walking"][i]} OSRM base URL
+          <input
+            placeholder={endpoints[key]}
+            value={s[key]}
+            onChange={(e) => set({ ...s, [key]: e.target.value.trim() })}
+          />
+        </label>
+      ))}
       <h3>Optional data sources</h3>
       <p>
         Default flights work locally. Online terrain sends viewed tile
-        coordinates. External search and road routing send only the query or leg
-        you explicitly select. Use providers licensed for your output.
+        coordinates. External search sends the query you enter. Use providers
+        licensed for your output.
       </p>
       <Toggle value={s.detail} set={(detail) => set({ ...s, detail })}>
         Stream detailed terrain
       </Toggle>
-      {(["dem", "imagery", "routing", "search", "key", "credit"] as const).map(
-        (k, i) => (
-          <label className="field" key={k}>
-            {
-              [
-                "Terrarium URL · {z}/{x}/{y}",
-                "Earth image URL · equirectangular",
-                "OSRM base URL",
-                "Geocoder URL · Nominatim JSON with {q}",
-                "API key · replaces {key} in URLs",
-                "Custom source attribution",
-              ][i]
-            }
-            <input
-              type={k === "key" ? "password" : "text"}
-              value={s[k]}
-              onChange={(e) => set({ ...s, [k]: e.target.value })}
-            />
-          </label>
-        ),
-      )}
+      {(["dem", "imagery", "search", "key", "credit"] as const).map((k, i) => (
+        <label className="field" key={k}>
+          {
+            [
+              "Terrarium URL · {z}/{x}/{y}",
+              "Earth image URL · equirectangular",
+              "Geocoder URL · Nominatim JSON with {q}",
+              "API key · replaces {key} in URLs",
+              "Custom source attribution",
+            ][i]
+          }
+          <input
+            type={k === "key" ? "password" : "text"}
+            value={s[k]}
+            onChange={(e) => set({ ...s, [k]: e.target.value })}
+          />
+        </label>
+      ))}
       <p>
         Settings and keys are stored in this browser in plain text. Your sources
         must allow cross-origin requests.

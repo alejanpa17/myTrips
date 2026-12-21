@@ -26,17 +26,23 @@ Use localhost or HTTPS. WebGL2 is required. Export also needs a browser and devi
 2. Open the project name to create, rename or switch projects. Changes save automatically in this browser. Use the undo and redo buttons or Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z. On small screens the project menu also contains the history controls.
 3. Choose **Add destination** for a city, airport name, IATA or ICAO code or decimal latitude and longitude. **Paste route** accepts lines, semicolons and arrows. Try `MAD > EVE > MAD > MUC > INN > MUC > PRG > MUC`. Review the selected matches before adding them. **Pick on map** lets you drag, zoom and tap on Earth. A stop's menu has its coordinates, date, duplicate, move, insert and delete controls.
 4. Click the file icon next to **Destinations** to append a GPX track, GPX waypoints, KML LineString, GeoJSON points or LineStrings, or a text list. Start an empty project to use a track by itself. Each track becomes a leg with two named endpoints and intermediate coordinates. Give the endpoints short names for the film.
-5. The transport button between stops changes the incoming leg. Aircraft use great circles. Ground and water modes use track coordinates when present. Without a track or an explicitly requested road route, a direct surface path can cross mountains, water or land. The editor flags this. For scenic roads, rail, ferry and walking paths, use an appropriate track.
+5. Choose the transport between two stops. Aircraft use great circles. Imported GPS tracks take priority. For a car, convertible, camper van, motorcycle, bus, bicycle or walking leg, choose **Use real roads** once to enable automatic routing. Routes are prepared before playback and saved in IndexedDB. A **Direct** warning identifies a leg that will follow the terrain between the two points. Trains and boats need imported tracks for an accurate path.
 6. **Style** controls the six themes, relief, layers, colors, lights and focus effects. Move an effect to zero to disable it. In Political Map select a country and adjust its fill. **Motion** sets camera zoom, pitch, intro and outro rotation, travel speed, vehicle size, paint, altitude, contrails and the original instrumental score. The Motion speed slider changes the exported duration.
 7. Choose 16:9, 9:16, 1:1 or 4:5 above the preview. **Export video** offers short sides of 360, 720, 1080 or 2160 pixels and 24, 30 or 60 fps. Keep the tab open. The finished file downloads without a watermark. Basic source credits are stored in the MP4 comment field. Platforms may discard metadata, so include applicable [map and imagery credits](CREDITS.md) in the post or accompanying description.
 
 ## Trip story
 
-Try `MAD > MUC > BKK > MUC`. The current pair of pins appears before takeoff. Earlier stops become dots. The vehicle fades out on arrival and a new one spawns for the next leg. Each first country visit, including the origin, gets a flag and a terrain-following highlight. Change its timings under **Motion → Country highlight**. A registered airport code resolves border ambiguity. Coordinates use Natural Earth polygons.
+Try `MAD > MUC > BKK > MUC`. The camera tracks the vehicle with a small lead. A nearby destination appears immediately. Distant destinations fade in on approach. A trail grows behind the vehicle. Completed legs stay visible at reduced brightness, including when you fly back along the same route. At touchdown the vehicle shrinks over 0.1 seconds and the dot expands. The distance appears below the dot for up to 1.2 seconds and moves out of view with it. The next vehicle starts moving after 0.45 seconds and fades in as it accelerates.
+
+**Motion** sets travel speed from 0.4 to 16. The default of 4.5 gives Madrid → Munich about 1.53 seconds of travel and Munich → Bangkok about 2.03 seconds. Movement lasts between 1 and 7 seconds per leg by default. Change the minimum and maximum to control how much the speed slider can shorten or extend each trip. You can also adjust the gap, intro and outro lengths, landing burst, vehicle fade, label opacity, destination reveal and country highlights.
+
+**Style** sets the tint, padding and corner radius of the flag labels. Minimal Light uses dark lettering on a pale background. Labels stay above their dots and move up to clear the vehicle.
+
+The header controls the editor appearance. **System** follows the device, and **Dark** or **Light** override it locally. All three keep the film’s selected map theme.
 
 Existing projects keep their saved theme settings. Select **Style → Cinematic Atlas** again to apply the updated preset with 2.85× relief, or choose **Miniature 3D** for 3× relief and tilt-shift.
 
-**Settings → Use miles for this project** changes the route list, footer, arrival cards and final total together. Each leg is rounded separately before summing. The last 7.5 seconds show the full globe, visited flags, total distance, leg count and unique stops including the origin. Repeated coordinates count once.
+**Settings → Use miles for this project** changes the route list, footer, landing distances and final total together. Each leg is rounded separately before summing. The closing sequence defaults to 4.8 seconds and shows the full globe, visited flags, total distance, leg count and unique stops including the origin. Repeated coordinates count once.
 
 Run `npx playwright test tests/story.spec.ts` after building for a portrait export and frame comparisons. See [the visual audit](VISUAL_GAP.md) for the comparison with the reference stills.
 
@@ -50,12 +56,12 @@ All online enhancements are opt-in. Use HTTPS endpoints that allow cross-origin 
 | --- | --- | --- |
 | Stream detailed terrain | Terrarium PNG template with `{z}`, `{x}`, `{y}`. The AWS Terrain Tiles endpoint receives tile addresses around eligible legs, which can reveal approximate areas of travel. | Cached tiles, bundled regional relief in local mode, global ETOPO elevation |
 | Earth image | One full-world equirectangular image, ideally 2:1, longitude −180° at its left edge. The browser requests this image. | Bundled Earth day texture |
-| OSRM base URL | Open a road leg and choose the explicit router action. It sends only that pair of endpoints using the OSRM route API. Select a service supporting the requested driving, cycling or walking profile. The returned line is stored locally. | Direct terrain path |
+| Driving, cycling and walking OSRM base URLs | After permission, a route request shares two coordinates and the profile. Empty fields use [FOSSGIS](https://routing.openstreetmap.de/about.html). Custom base URLs can include a path and query parameters such as `?token={key}`. The app adds `/route/v1/{profile}/{coordinates}` and requests full GeoJSON. | Previously cached geometry is available offline. Failed or disabled routing uses a direct path and warns in the editor. |
 | Geocoder | Nominatim-compatible JSON array with display_name, lat and lon. Include `{q}` in the URL. Only the explicit online search button sends the query. | Bundled GeoNames and OurAirports results |
 
 ## Implementation
 
-React, TypeScript, Vite, Tailwind, Zustand and Lucide make up the editor. A [reproduced polar framing failure](RESEARCH.md) triggered the prompt's early renderer fallback. One Three.js WebGL2 context renders Earth, depth-aware post-processing, models and route lines to the visible canvas. Other canvases prepare textures. An offscreen worker decodes a local PMTiles MVT archive. A main-thread path handles browsers without OffscreenCanvas. The timeline samples spherical arcs or cumulative GPS distances and smoothly frames the vehicle and its destination. Terrain uses camera-centered rings with denser geometry near the subject, bilinear height samples and generated normals.
+React, TypeScript, Vite, Tailwind, Zustand and Lucide make up the editor. A [reproduced polar framing failure](RESEARCH.md) triggered the prompt's early renderer fallback. One Three.js WebGL2 context renders Earth, depth-aware post-processing, models and route lines to the visible canvas. Other canvases prepare textures. An offscreen worker decodes a local PMTiles MVT archive. A main-thread path handles browsers without OffscreenCanvas. The timeline samples spherical arcs or cumulative GPS distances and applies a critically damped tracking filter sampled at the requested time. Terrain uses camera-centered rings with denser geometry near the subject, bilinear height samples and generated normals.
 
 Preview and export call the same scene function. Data and models are prepared before stepping through the frames. WebCodecs receives a VideoFrame for every integer frame index. Mediabunny muxes MP4 with optional Web Audio PCM encoded as AAC. Rendering speed changes the wait time. Browser codecs, rasterization, font coverage and different source data can change output across devices.
 
@@ -73,6 +79,8 @@ npm run showcase -- --uhd
 
 `npm run check` runs Vitest, type checking, production bundling and Playwright. The Playwright server uses the existing production build on port 4173. Use `npm run samples` after building to repeat just the six themes × two modes test. It exports twelve short 640×360 clips at 24 fps and saves decoded stills and an FFprobe report in `samples/`. Another test exports a portrait clip while offline. `npm run showcase` creates a 1920×1080 Atlantic crossing with music through the production interface. It checks H.264, audio, frame count, rate and duration with FFprobe and decodes the video with FFmpeg. The portrait switch produces 1080×1920. The UHD switch tests a faster 3840×2160 export at 60 fps. These binaries are test dependencies only. Generated samples are ignored by Git.
 
+To reproduce the real road sample, opt into one routing request by setting `ROAD_SAMPLE=1` for `npx playwright test tests/road-sample.spec.ts`. After the first run the test reuses the service response in `.cache/inn.json`. It reloads offline, verifies the IndexedDB route and compares the preview to the encoder input. Public service data may change. The normal suite uses mocked routing responses.
+
 ## Deployment
 
 Deploy only `dist/`. All asset paths are relative so the application also works in a repository subdirectory. In the repository's **Settings → Pages**, choose **GitHub Actions** as the source. The [Pages workflow](.github/workflows/pages.yml) installs locked packages, runs the unit tests, builds the site and publishes that directory on pushes to main or manual dispatch. The browser test suite and showcase can be run locally before pushing. Deploy through HTTPS with the generated `sw.js` in the site root alongside `index.html`.
@@ -88,6 +96,7 @@ node scripts/vector.mjs
 python scripts/pack.py
 node scripts/regions.mjs
 node scripts/models.mjs
+node scripts/flags.mjs
 node scripts/icon.mjs
 ```
 

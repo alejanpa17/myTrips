@@ -17,13 +17,19 @@ import {
 import { earth, quad, sky, post, Relief } from "./earth";
 import { loadAtlas } from "./atlas";
 import { defaults, type Options, type Sources } from "./config";
-import { framing } from "./camera";
+import { framing, heading, revealAmount } from "./camera";
 import { bends, flightRadius } from "./travel";
-import { story } from "./story";
+import { story, labelPill } from "./story";
 import { vehicles } from "./vehicles";
 import { prepareTerrain, type Provider } from "./terrain";
 
-type City = { name: string; lat: number; lon: number };
+type City = {
+  cc?: string;
+  id?: string;
+  name: string;
+  lat: number;
+  lon: number;
+};
 export async function createStudio(canvas: HTMLCanvasElement) {
   const renderer = new T.WebGLRenderer({
     canvas,
@@ -41,12 +47,16 @@ export async function createStudio(canvas: HTMLCanvasElement) {
     if (!models.has(mode))
       models.set(mode, (await gltf.loadAsync("./" + mode + ".glb")).scene);
   }
-  const flags = new Map<string, HTMLImageElement>();
-  const [world, depth, dem, atlas] = await Promise.all([
+  let oldModel: T.Group | undefined;
+
+  const [world, depth, dem, atlas, flags] = await Promise.all([
     loader.loadAsync("./earth.jpg"),
     loader.loadAsync("./depth.jpg"),
     fetch("./heights.bin").then((r) => r.arrayBuffer()),
     loadAtlas(),
+    fetch("./flags.png")
+      .then((r) => r.blob())
+      .then((blob) => createImageBitmap(blob)),
     loadModel("plane"),
     document.fonts.load('800 32px "Manrope Variable"'),
   ]);
@@ -104,7 +114,8 @@ export async function createStudio(canvas: HTMLCanvasElement) {
   composite.renderOrder = -5;
   scene.add(composite);
   const ink = document.createElement("canvas"),
-    ctx = ink.getContext("2d")!;
+    // Keep the atlas and text on the same raster path for seeks and sequential exports.
+    ctx = ink.getContext("2d", { willReadFrequently: true })!;
   const overlay = new T.CanvasTexture(ink);
   overlay.generateMipmaps = false;
   overlay.minFilter = T.LinearFilter;
@@ -138,6 +149,32 @@ export async function createStudio(canvas: HTMLCanvasElement) {
   shadow.renderOrder = -1;
   scene.add(shadow);
   let model: T.Group | undefined;
+  // During a fade write the nearest vehicle surface to depth first. Only the
+  // frontmost fragments then blend over the shadow, trail and map.
+  const depthPass = new T.Group();
+  scene.add(depthPass);
+  const depthOnly = new T.MeshBasicMaterial({
+    transparent: true,
+    colorWrite: false,
+    depthWrite: true,
+  });
+  const masks = new WeakMap<T.Mesh, T.Mesh>();
+  function fadeDepth(group: T.Group) {
+    group.updateMatrixWorld(true);
+    group.traverse((part) => {
+      if (!(part instanceof T.Mesh)) return;
+      let mask = masks.get(part);
+      if (!mask) {
+        mask = new T.Mesh(part.geometry, depthOnly);
+        mask.renderOrder = 5;
+        mask.matrixAutoUpdate = false;
+        masks.set(part, mask);
+      }
+      mask.matrix.copy(part.matrixWorld);
+      mask.matrixWorldNeedsUpdate = true;
+      depthPass.add(mask);
+    });
+  }
   function resize(w: number, h: number) {
     if (ink.width === w && ink.height === h && canvas.width === w) return;
     renderer.setSize(w, h, false);
@@ -155,7 +192,6 @@ export async function createStudio(canvas: HTMLCanvasElement) {
     color: string,
     width: number,
     opacity: number,
-    dashed = false,
     farSide = false,
   ) {
     if (points.length < 2) return;
@@ -177,10 +213,6 @@ export async function createStudio(canvas: HTMLCanvasElement) {
     m.color.set(color);
     m.linewidth = width;
     m.opacity = opacity;
-    if (m.dashed !== dashed) {
-      m.dashed = dashed;
-      m.needsUpdate = true;
-    }
     const n = points.length - 1;
     if (l.geometry.instanceCount !== n) {
       l.geometry.dispose();
@@ -198,10 +230,6 @@ export async function createStudio(canvas: HTMLCanvasElement) {
       }
       a.needsUpdate = b.needsUpdate = true;
     }
-    if (dashed) {
-      l.computeLineDistances();
-      m.dashSize = m.gapSize = camera.near * 0.235;
-    }
   }
   let previousKey = "",
     imagery = "";
@@ -214,19 +242,6 @@ export async function createStudio(canvas: HTMLCanvasElement) {
     const errors = [];
     await Promise.all(
       [...new Set(film.legs.map((l) => l.b.mode))].map(loadModel),
-    );
-    await Promise.all(
-      film.countries.map(async (cc) => {
-        if (flags.has(cc) || !/^[A-Z]{2}$/.test(cc)) return;
-        const flag = new Image();
-        flag.src = "./flags/" + cc.toLowerCase() + ".svg";
-        try {
-          await flag.decode();
-          flags.set(cc, flag);
-        } catch {
-          /* Display its ISO code if flag art is unavailable. */
-        }
-      }),
     );
     const imageURL = s.imagery.replace("{key}", encodeURIComponent(s.key));
     if (imagery !== imageURL) {
@@ -279,7 +294,7 @@ export async function createStudio(canvas: HTMLCanvasElement) {
     orbit?: { lat: number; lon: number; distance: number },
   ) {
     const state = film.frame(time);
-    const { leg, normal, i, progress, overview } = state;
+    const { leg, normal, i, progress, finale: overview } = state;
     const { width: w, height: h } = ink,
       short = Math.min(w, h);
     const spec = vehicles[leg?.b.mode ?? "plane"],
@@ -322,12 +337,14 @@ export async function createStudio(canvas: HTMLCanvasElement) {
       .multiplyScalar(Math.cos(pitch))
       .addScaledVector(up, -Math.sin(pitch));
     const focus = surface(center);
+    if (leg && !orbit)
+      focus.setLength(mix(vehicle.length(), focus.length(), view.close));
     const shiftX = orbit ? 0 : view.shiftX,
       shiftY = orbit ? 0 : view.shiftY;
     camera.setViewOffset(w, h, w * shiftX, h * shiftY, w, h);
     back.material.uniforms.shift.value.set(shiftX, -shiftY);
     camera.position.copy(focus).addScaledVector(offset, distance);
-    camera.up.copy(up).applyAxisAngle(offset, orbit ? 0 : -0.13 * fly);
+    camera.up.copy(up).applyAxisAngle(offset, orbit ? 0 : -0.035 * fly);
     camera.near = distance * 0.04;
     camera.far = distance + 3;
     camera.lookAt(focus);
@@ -345,12 +362,12 @@ export async function createStudio(canvas: HTMLCanvasElement) {
     map.update(
       o,
       film.stops.slice(0, i + 1 + Number(progress >= 1)).map((s) => s.cc),
-      overview > 0 ? film.countries : [state.highlight],
+      overview > 1.6 ? film.countries : [state.highlight],
       orbit
         ? 0
-        : overview > 0
+        : overview > 1.6
           ? ease((overview - 1.6) / 1.25)
-          : state.intensity,
+          : state.intensity * (1 - ease((overview - 1.15) / 0.45)),
       time,
       center,
       east,
@@ -370,7 +387,55 @@ export async function createStudio(canvas: HTMLCanvasElement) {
       effects[k].value = theme[k];
     const scale = (span * vehicle.distanceTo(camera.position) * short) / h;
     effects.direction.value.set(0, 0);
+    function animate(
+      group: T.Group,
+      progress: number,
+      seconds: number,
+      opacity: number,
+    ) {
+      const phase = progress * seconds * 2 * Math.PI;
+      group.traverse((obj) => {
+        if (obj instanceof T.Mesh) {
+          obj.renderOrder = 6;
+          obj.material.depthWrite = opacity === 1;
+          obj.material.opacity = opacity;
+          if (obj.material.transparent !== opacity < 1) {
+            obj.material.transparent = opacity < 1;
+            obj.material.needsUpdate = true;
+          }
+          if (obj.material.name === "paint") obj.material.color.set(o.paint);
+        }
+        if (obj.name === "rotor") obj.rotation.y = time * 29;
+        if (obj.name.startsWith("wheel")) obj.rotation.z = -phase * 1.6;
+        const swing = Math.cos(phase) - 1;
+        if (obj.name.startsWith("leg"))
+          obj.rotation.z = (obj.name === "legA" ? 1 : -1) * swing * 0.4;
+        if (obj.name.startsWith("arm"))
+          obj.rotation.z = (obj.name === "armA" ? -1 : 1) * swing * 0.58;
+      });
+    }
+    depthPass.clear();
     if (model) scene.remove(model);
+    if (oldModel) scene.remove(oldModel);
+    const old = state.outgoing;
+    if (old && !orbit) {
+      const mode = old.b.mode;
+      // The shortest departure gap equals the 100 ms touchdown shrink.
+      oldModel = models.get(mode)!;
+      const n = unit(old.b),
+        size = 1.14 * vehicles[mode].length * scale * o.scale * state.shrink;
+      oldModel.quaternion.copy(attitude(heading(old, 1, distance), n));
+      oldModel.position
+        .copy(surface(n))
+        .addScaledVector(n, size * (old.air ? 0.078 : 0.003));
+      oldModel.scale.setScalar(size);
+      if (!old.air) {
+        oldModel.position.lerp(camera.position, 0.085);
+        oldModel.scale.multiplyScalar(0.915);
+      }
+      animate(oldModel, 1, old.travel, 1);
+      scene.add(oldModel);
+    }
     model =
       leg && !orbit && state.scale > 0 ? models.get(leg.b.mode) : undefined;
     shadow.visible = !!model;
@@ -388,6 +453,10 @@ export async function createStudio(canvas: HTMLCanvasElement) {
       model.quaternion
         .copy(attitude(before.lengthSq() ? before : after, normal, bank))
         .slerp(attitude(after.lengthSq() ? after : before, normal, bank), 0.5);
+      if (!leg.air)
+        model.quaternion.copy(
+          attitude(heading(leg, progress, distance), normal, bank),
+        );
       const transition = state.scale;
       const size = 1.14 * spec.length * scale * o.scale * transition;
       model.position
@@ -400,30 +469,8 @@ export async function createStudio(canvas: HTMLCanvasElement) {
         model.position.lerp(camera.position, 0.085);
         model.scale.multiplyScalar(0.915);
       }
-      const phase = progress * leg.seconds * o.pace * 2 * Math.PI;
-      model.traverse((obj) => {
-        if (obj instanceof T.Mesh) {
-          obj.material.opacity = state.opacity;
-          obj.material.transparent = state.opacity < 1;
-        }
-        if (obj instanceof T.Mesh && obj.material.name === "paint")
-          obj.material.color.set(o.paint);
-        if (obj.name === "rotor")
-          obj.quaternion.setFromAxisAngle(new V(0, 1, 0), time * 29);
-        if (obj.name.startsWith("wheel"))
-          obj.quaternion.setFromAxisAngle(new V(0, 0, 1), -phase * 1.6);
-        const swing = Math.cos(phase) - 1;
-        if (obj.name.startsWith("leg"))
-          obj.quaternion.setFromAxisAngle(
-            new V(0, 0, 1),
-            (obj.name === "legA" ? 1 : -1) * swing * 0.4,
-          );
-        if (obj.name.startsWith("arm"))
-          obj.quaternion.setFromAxisAngle(
-            new V(0, 0, 1),
-            (obj.name === "armA" ? -1 : 1) * swing * 0.58,
-          );
-      });
+      animate(model, progress, leg.travel, state.opacity);
+      if (state.opacity < 1) fadeDepth(model);
       shadow.position
         .copy(surface(normal))
         .addScaledVector(normal, distance * 0.002)
@@ -448,15 +495,17 @@ export async function createStudio(canvas: HTMLCanvasElement) {
     }
     lineIndex = 0;
     if (leg) {
-      const completed = !!orbit || overview > 0;
-      let corners: number[] = [];
-      if (!leg.air && leg.route.segments.length > 1) {
+      const completed = state.phase === "overview";
+      function stations(routeLeg: typeof leg) {
+        if (routeLeg.air || routeLeg.route.segments.length < 2) return [];
         const bucket = Math.round(Math.log2(distance / short));
-        if (!turns.has(leg)) turns.set(leg, new Map());
-        const lod = turns.get(leg)!;
-        if (!lod.has(bucket)) lod.set(bucket, bends(leg, 2 ** bucket * 0.35));
-        corners = lod.get(bucket)!;
+        if (!turns.has(routeLeg)) turns.set(routeLeg, new Map());
+        const lod = turns.get(routeLeg)!;
+        if (!lod.has(bucket))
+          lod.set(bucket, bends(routeLeg, 2 ** bucket * 0.35));
+        return lod.get(bucket)!;
       }
+      const corners = stations(leg);
       // Preserve the projected path while separating its depth from the
       // interpolated terrain mesh. Never bring a far-side path through Earth.
       const ribbon = (p: V) => {
@@ -492,9 +541,15 @@ export async function createStudio(canvas: HTMLCanvasElement) {
           completed ? film.legs.length : i,
         )) {
           const count = clamp(Math.round(previous.route.km / 70), 24, 288);
-          for (let k = 0; k <= count; k++) {
-            const t = k / count,
-              n = previous.route.at(t);
+          const samples = Array.from(
+            { length: count + 1 },
+            (_, k) => k / count,
+          );
+          // Keep the same switchbacks when a road passes into the history layer.
+          const retained = stations(previous);
+          if (retained.length) samples.push(...retained);
+          for (const t of samples.sort((a, b) => a - b)) {
+            const n = previous.route.at(t);
             const point = surface(n).addScaledVector(
               n,
               previous.air
@@ -507,33 +562,26 @@ export async function createStudio(canvas: HTMLCanvasElement) {
             history.push(previous.air ? point : ribbon(point));
           }
         }
-        const bright = orbit ? 1 : ease(overview / 0.7);
+        const bright = ease(overview / 0.7);
         // Trace the hidden portions through the globe for round-the-world trips.
         if (
           overview > 2 &&
           film.destinations.some((p) => unit(p).dot(camera.position) < 1)
         )
-          line(
-            history,
-            theme.route,
-            short * 0.005,
-            ease(overview - 2),
-            true,
-            true,
-          );
+          line(history, theme.route, short * 0.005, ease(overview - 2), true);
         line(history, "#562609", short * (0.008 + 0.005 * bright), 0.42);
         line(
           history,
           theme.route,
           short * (0.006 + 0.004 * bright),
-          0.61 + 0.39 * bright,
+          0.5 + 0.3 * bright,
         );
       }
       const resolution = leg.air
         ? 144
-        : clamp(leg.route.segments.length * 3, 256, 8192);
-      const pts = points(0, progress, resolution);
+        : clamp(Math.ceil(leg.route.km / (distance * 8)), 256, 1600);
       if (!completed && progress > 0) {
+        const pts = points(0, progress, resolution);
         line(pts, "#522709", short * 0.014, 0.53);
         line(pts, theme.route, short * 0.0105, 0.86);
         const head = points(progress * 0.78, progress, 36);
@@ -546,15 +594,7 @@ export async function createStudio(canvas: HTMLCanvasElement) {
           1,
         );
       }
-      if (!orbit && progress < 1)
-        line(
-          points(progress, 1, resolution),
-          "#ffffff",
-          short * 0.004,
-          0.58,
-          true,
-        );
-      if (o.contrails && leg.air && progress > 0.03 && progress < 1 && !orbit) {
+      if (o.contrails && leg.air && progress > 0 && progress < 1 && !orbit) {
         const tail = points(Math.max(0, progress - 0.12), progress, 26);
         const side = leg.route.segments[0].axis;
         for (const sign of [-1, 1])
@@ -564,7 +604,10 @@ export async function createStudio(canvas: HTMLCanvasElement) {
             ),
             "#ffffff",
             short * 0.0025,
-            0.54,
+            0.54 *
+              state.opacity *
+              ease(progress / 0.035) *
+              (1 - ease((progress - 0.92) / 0.08)),
           );
       }
     }
@@ -596,12 +639,20 @@ export async function createStudio(canvas: HTMLCanvasElement) {
       ctx,
       film,
       state,
-      time,
       o,
       camera,
       surface,
       flags,
       !!orbit,
+      revealAmount(
+        film,
+        time,
+        camera.aspect,
+        o.zoom,
+        o.pitch,
+        o.reveal,
+        o.altitude,
+      ),
     );
     function label(stop: City, nation = false) {
       const n = unit(stop);
@@ -613,27 +664,29 @@ export async function createStudio(canvas: HTMLCanvasElement) {
       ctx.save();
       ctx.translate(x, y);
       ctx.scale(m, m);
-      ctx.shadowBlur = 7 * m;
-      ctx.shadowColor = "#081424aa";
       const fade = ease(Math.min(x, w - x, y, h - y) / (25 * m));
-      ctx.font =
-        (nation ? "700 16px" : "600 15px") + ' "Manrope Variable",Arial';
-      ctx.textAlign = "center";
-      ctx.fillStyle = theme.labels;
       const name = nation ? stop.name.toUpperCase() : stop.name;
-      const width = Math.min(300, ctx.measureText(name).width);
-      const xx = clamp(x, (width / 2 + 6) * m, w - (width / 2 + 6) * m);
+      const pill = labelPill(
+        ctx,
+        flags,
+        theme,
+        name,
+        stop.cc ?? stop.id ?? "",
+        nation ? 16 : 15,
+        300,
+      );
       if (
+        x > (pill.width * m) / 2 &&
+        x < w - (pill.width * m) / 2 &&
         !occupied.some(
-          ([a, b, c]) =>
-            Math.abs(a - xx) < ((c + width + 12) * m) / 2 &&
-            Math.abs(b - y) < 40 * m,
+          ([a, b, c, height]) =>
+            Math.abs(a - x) < ((c + pill.width + 12) * m) / 2 &&
+            Math.abs(b - y) < ((height + pill.height + 10) * m) / 2,
         )
       ) {
-        occupied.push([xx, y, width]);
-        ctx.shadowOffsetY = 2 * m;
-        ctx.globalAlpha = fade * 0.78;
-        ctx.fillText(name, (xx - x) / m, 0, 300);
+        occupied.push([x, y, pill.width, pill.height]);
+        ctx.globalAlpha = fade * 0.9;
+        pill.paint(0, 0);
       }
       ctx.restore();
     }
@@ -642,7 +695,8 @@ export async function createStudio(canvas: HTMLCanvasElement) {
         if (s.rank <= 3 || distance < 0.75) label(s, true);
     if (o.cities && !overview)
       for (const s of cities.slice(0, distance > 0.5 ? 65 : 1200))
-        label(s, false);
+        if (!film.stops.some((p) => p.name === s.name && p.cc === s.cc))
+          label(s, false);
     overlay.needsUpdate = true;
     renderer.setRenderTarget(target);
     renderer.render(terrain, camera);

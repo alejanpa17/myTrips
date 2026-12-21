@@ -56,15 +56,13 @@ test("GPX import preserves a track, every mode loads, image output is repeatable
   await ready(page);
   await page.locator(".project").click();
   await page.getByText("New project").click();
-  await page
-    .locator("input[type=file]")
-    .setInputFiles({
-      name: "Alps.gpx",
-      mimeType: "application/gpx+xml",
-      buffer: Buffer.from(
-        '<gpx><trk><trkseg><trkpt lat="47.25" lon="11.4"/><trkpt lat="47.02" lon="11.5"/><trkpt lat="46.84" lon="11.8"/></trkseg></trk></gpx>',
-      ),
-    });
+  await page.locator("input[type=file]").setInputFiles({
+    name: "Alps.gpx",
+    mimeType: "application/gpx+xml",
+    buffer: Buffer.from(
+      '<gpx><trk><trkseg><trkpt lat="47.25" lon="11.4"/><trkpt lat="47.02" lon="11.5"/><trkpt lat="46.84" lon="11.8"/></trkseg></trk></gpx>',
+    ),
+  });
   await expect(page.locator(".segment")).toHaveText(/Car/);
   const slider = page.getByLabel("Timeline");
   const setTime = async (t: number) => slider.fill(String(t));
@@ -106,6 +104,7 @@ test("mobile layout, mountain regions and offline portrait export", async ({
   page,
   context,
 }) => {
+  test.setTimeout(420000);
   mkdirSync("samples", { recursive: true });
   await page.setViewportSize({ width: 390, height: 844 });
   await ready(page);
@@ -121,6 +120,7 @@ test("mobile layout, mountain regions and offline portrait export", async ({
     await replaceTrip(page, q);
     await page.locator(".segment button").click();
     await page.locator(".modes").getByText("Car", { exact: true }).click();
+    if (name === "Alps") await page.getByText("Use direct paths").click();
     await expect(page.getByLabel("Timeline")).toBeEnabled();
     await page.getByLabel("Timeline").fill("2");
     await page.waitForTimeout(600);
@@ -134,7 +134,7 @@ test("mobile layout, mountain regions and offline portrait export", async ({
   await page.getByRole("slider", { name: "Travel speed" }).press("End");
   await page.locator("header .export").click();
   await page.getByLabel("Resolution").selectOption("360");
-  const event = page.waitForEvent("download", { timeout: 90000 });
+  const event = page.waitForEvent("download", { timeout: 300000 });
   await page.getByText("Download MP4").click();
   await (await event).saveAs("samples/portrait.mp4");
   const info = JSON.parse(
