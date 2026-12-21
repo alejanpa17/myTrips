@@ -35,7 +35,8 @@ test("edits, reverses, undoes, saves multiple projects and reloads offline", asy
   await page.locator(".project").click();
   await page
     .locator(".results button")
-    .filter({ hasText: "European Summer" })
+    .filter({ hasText: "Travel Wrapped" })
+    .last()
     .click();
   await expect(page.locator(".place").first()).toContainText("2026-03-16");
   await page.getByText("Pick on map").click();

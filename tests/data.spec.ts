@@ -12,7 +12,8 @@ test("365 stops can be loaded, saved, scrubbed and reversed", async ({
   await replaceTrip(page, codes.join(" > "));
   await expect(page.locator(".place")).toHaveCount(365);
   await page.getByLabel("Timeline").press("End");
-  await expect(page.locator(".chapters")).toContainText("Leg 364 of 364");
+  await expect(page.locator(".chapters .current")).toHaveText("Overview");
+  await expect(page.locator(".chapters .travel")).toHaveCount(364);
   await page.getByLabel("Reverse route").click();
   await expect(page.locator(".place").nth(1)).toContainText("MAD");
   await expect(page.locator(".saved")).toContainText("Saved");

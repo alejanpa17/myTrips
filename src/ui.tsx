@@ -7,6 +7,7 @@ import {
   Crosshair,
   Plus,
   FileUp,
+  FileDown,
   ClipboardList,
   GripVertical,
   ArrowDownUp,
@@ -38,7 +39,13 @@ import {
   importTrip,
 } from "./places";
 import { vehicles } from "./vehicles";
-import { change, useStore } from "./store";
+import { change, useStore, switchTo } from "./store";
+import {
+  exportRoute,
+  readProject,
+  routeFormats,
+  type RouteFormat,
+} from "./routeFile";
 
 export type DB = ReturnType<typeof lookup>;
 
@@ -135,6 +142,7 @@ function Result({ p }: { p: Place }) {
 }
 export const RoutePanel = memo(function RoutePanel({
   film,
+  canExport,
   db,
   seek,
   pick,
@@ -142,6 +150,7 @@ export const RoutePanel = memo(function RoutePanel({
   locate,
 }: {
   film: Film;
+  canExport: boolean;
   db?: DB;
   seek: (t: number) => void;
   pick: () => void;
@@ -149,8 +158,13 @@ export const RoutePanel = memo(function RoutePanel({
   locate?: (p: Point) => string;
 }) {
   const { legs } = film;
-  const stops = useStore((s) => s.trip.stops);
-  const miles = useStore((s) => s.trip.options.miles);
+  const trip = useStore((s) => s.trip);
+  const {
+    stops,
+    options: { miles },
+  } = trip;
+  const [format, setFormat] = useState<RouteFormat>("json");
+  const [withSettings, includeSettings] = useState(true);
   const km = (n: number) => formatUnits(distanceUnits(n, miles), miles);
   const settings = useStore((s) => s.settings);
   const [panel, set] = useState(""),
@@ -175,10 +189,10 @@ export const RoutePanel = memo(function RoutePanel({
   function commit(next: Stop[]) {
     change({
       stops: next.map((p, i) =>
-        p.track &&
+        (p.track || p.pathSource) &&
         stops.includes(p) &&
         stops[stops.indexOf(p) - 1] !== next[i - 1]
-          ? { ...p, track: undefined }
+          ? { ...p, track: undefined, pathSource: undefined }
           : enrich(p),
       ),
     });
@@ -196,7 +210,7 @@ export const RoutePanel = memo(function RoutePanel({
             ? enrich({ ...s, cc: "", code: undefined })
             : s
           : moved && i === idx + 1
-            ? { ...p, track: undefined }
+            ? { ...p, track: undefined, pathSource: undefined }
             : p,
       ),
     });
@@ -251,6 +265,13 @@ export const RoutePanel = memo(function RoutePanel({
           >
             <FileUp />
           </Icon>
+          <Icon
+            title="Export route"
+            disabled={!canExport || !stops.length}
+            onClick={() => open("Export route")}
+          >
+            <FileDown />
+          </Icon>
         </div>
       </div>
       <input
@@ -264,7 +285,12 @@ export const RoutePanel = memo(function RoutePanel({
           if (!file) return;
           try {
             const text = await file.text();
-            if (file.name.endsWith(".txt")) {
+            const imported = readProject(text);
+            if (imported) {
+              switchTo(imported);
+              seek(0);
+              notice("");
+            } else if (file.name.toLowerCase().endsWith(".txt")) {
               open("Paste route");
               query(text);
             } else {
@@ -273,7 +299,8 @@ export const RoutePanel = memo(function RoutePanel({
               seek(film.duration);
             }
           } catch (e) {
-            notice(String(e));
+            open("Import failed");
+            fail(e instanceof Error ? e.message : String(e));
           }
         }}
       />
@@ -362,6 +389,72 @@ export const RoutePanel = memo(function RoutePanel({
       </div>
       {panel && (
         <Modal title={panel} close={() => set("")} busy={busy}>
+          {panel === "Export route" && (
+            <>
+              <p>
+                {trip.name} · {stops.length} stops
+              </p>
+              <label className="field">
+                Route format
+                <select
+                  value={format}
+                  onChange={(e) => setFormat(e.target.value as RouteFormat)}
+                >
+                  {Object.entries(routeFormats).map(([ext, [label]]) => (
+                    <option key={ext} value={ext}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {format === "txt" && (
+                <label className="toggle row">
+                  Include project settings
+                  <input
+                    type="checkbox"
+                    checked={withSettings}
+                    onChange={(e) => includeSettings(e.target.checked)}
+                  />
+                </label>
+              )}
+              <p>
+                {format === "txt"
+                  ? withSettings
+                    ? "The first line is ready to paste. Keep the settings comment to restore the full project."
+                    : "Only the bulk route will be saved. Import opens the route review."
+                  : "Import this file to open a separate project with the same stops, tracks and settings."}
+              </p>
+              <button
+                className="primary"
+                onClick={() => {
+                  try {
+                    const file = exportRoute(
+                      trip,
+                      format,
+                      film.stops,
+                      withSettings,
+                    );
+                    const a = document.createElement("a");
+                    a.download = file.name;
+                    a.href = URL.createObjectURL(
+                      new Blob([file.text], {
+                        type: file.type + ";charset=utf-8",
+                      }),
+                    );
+                    document.body.append(a);
+                    a.click();
+                    a.remove();
+                    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+                    set("");
+                  } catch (e) {
+                    fail(String(e));
+                  }
+                }}
+              >
+                <FileDown size={17} /> Download route
+              </button>
+            </>
+          )}
           {panel === "Add destination" && (
             <>
               <label className="search">
@@ -467,7 +560,15 @@ export const RoutePanel = memo(function RoutePanel({
                   <button
                     key={id}
                     className={draft.mode === id ? "active" : ""}
-                    onClick={() => update({ ...draft, mode: id })}
+                    onClick={() =>
+                      update({
+                        ...draft,
+                        mode: id,
+                        ...(draft.pathSource && draft.mode !== id
+                          ? { pathSource: undefined, track: undefined }
+                          : {}),
+                      })
+                    }
                   >
                     <v.icon />
                     {v.name}

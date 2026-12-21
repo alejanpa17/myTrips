@@ -16,7 +16,7 @@ export type OutputSettings = {
 export async function encode(
   canvas: HTMLCanvasElement,
   settings: OutputSettings,
-  duration: number,
+  count: number,
   draw: (time: number) => void,
   report: (p: number) => void,
   signal: AbortSignal,
@@ -95,7 +95,6 @@ export async function encode(
       failure = e;
     },
   });
-  const count = Math.ceil(duration * fps);
   try {
     encoder.configure(config);
     await output.start();

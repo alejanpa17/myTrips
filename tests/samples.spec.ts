@@ -68,7 +68,8 @@ test("twelve browser MP4 exports decode and match frame and time expectations", 
         ]).toString(),
       ).streams[0];
       const count = Math.ceil(
-        timeline([route[0], { ...route[1], mode }], { pace: 16 }).duration * 24,
+        timeline([route[0], { ...route[1], mode }], { pace: 16, fps: 24 })
+          .duration * 24,
       );
       expect(probe).toMatchObject({
         codec_name: "h264",

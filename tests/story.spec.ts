@@ -57,10 +57,12 @@ test("Madrid to Munich to Bangkok and back, offline 1080p story and preview pari
     });
   });
   const samples = [
-    0.2, 0.6, 1.2, 1.8, 1.9, 2, 2.2, 2.5, 3.4, 4.3, 4.5, 4.7, 5.1, 6.8, 6.9,
-    7.2, 7.9, 8.6, 9.5, 11.4,
+    0.2, 0.4, 0.5, 1.2, 1.8, 1.9, 2, 2.2, 2.4, 3.4, 4.3, 4.5, 4.9, 5.1, 6.8,
+    6.9, 7.2, 7.9, 9.5, 11.4,
   ];
   const seek = page.getByLabel("Timeline");
+  const displayed = Number(await seek.getAttribute("max"));
+  await expect(page.locator(".timer")).toContainText("00:11.667");
   for (const t of samples) {
     await seek.fill(String(t));
     await canvas.evaluate(async (el, t) => {
@@ -110,6 +112,7 @@ test("Madrid to Munich to Bangkok and back, offline 1080p story and preview pari
     nb_read_frames: "350",
   });
   expect(+video.duration).toBeCloseTo(350 / 30, 4);
+  expect(+video.duration).toBeCloseTo(displayed, 6);
   const select = samples.map((t) => `eq(n,${Math.round(t * 30)})`).join("+");
   execFileSync(ffmpeg.path, [
     "-v",

@@ -7,6 +7,14 @@ export type Stop = Point & {
   date?: string;
   mode: string;
   track?: Point[];
+  pathSource?: "road" | "direct";
+  vehicle?: Partial<{
+    paint: string;
+    scale: number;
+    altitude: number;
+    contrails: boolean;
+    vehicleFade: number;
+  }>;
 };
 export const R = 6371,
   rad = Math.PI / 180;
@@ -100,7 +108,8 @@ export const defaultMotion = {
   transition: 0.45,
   intro: 0.35,
   outro: 4.8,
-  vehicleFade: 0.5,
+  vehicleFade: 0.2,
+  fps: 30,
   burst: "strong" as "off" | "subtle" | "strong",
   highlight: defaultTiming,
 };
@@ -163,7 +172,45 @@ export function timeline(
     };
   });
   const closing = duration;
-  if (legs.length) duration += motion.outro;
+  // A phase occupies the encoded frames whose timestamps fall in its interval.
+  // Round cumulative boundaries once, never the individual durations.
+  const fps = motion.fps;
+  const boundary = (seconds: number) =>
+    Math.max(0, Math.ceil(seconds * fps - 1e-8));
+  const frameCount = legs.length ? boundary(closing + motion.outro) : 0;
+  duration = frameCount / fps;
+  type SegmentKind = "intro" | "travel" | "transition" | "overview";
+  const segments: {
+    kind: SegmentKind;
+    legIndex: number;
+    first: number;
+    frames: number;
+  }[] = [];
+  let first = 0;
+  function segment(kind: SegmentKind, legIndex: number, end: number) {
+    if (end > first)
+      segments.push({ kind, legIndex, first, frames: end - first });
+    first = end;
+  }
+  legs.forEach((leg, i) => {
+    segment(i ? "transition" : "intro", i, boundary(leg.takeoff));
+    segment("travel", i, boundary(leg.landing));
+  });
+  segment("overview", legs.length - 1, frameCount);
+  function position(t: number, nearest = false) {
+    const index = clamp(
+      nearest ? Math.round(t * fps) : Math.floor(t * fps + 1e-8),
+      0,
+      frameCount,
+    );
+    const frameIndex = Math.min(index, Math.max(0, frameCount - 1));
+    return {
+      time: index / fps,
+      renderTime: frameIndex / fps,
+      frameIndex,
+      segment: segments.findLast((s) => s.first <= frameIndex),
+    };
+  }
   const events = [...visits.entries()];
   const countries = [...visits.keys()];
   const destinations = [
@@ -223,7 +270,10 @@ export function timeline(
             ? "transition"
             : "opening";
     const moving = leg ? time - leg.takeoff : -1;
-    const opacity = phase === "travel" ? ease(moving / motion.vehicleFade) : 0;
+    const opacity =
+      phase === "travel"
+        ? ease(moving / (leg.b.vehicle?.vehicleFade ?? motion.vehicleFade))
+        : 0;
     const scale = opacity > 0 ? 0.85 + 0.15 * opacity : 0;
     const outgoing = arrival && landed < 0.1 - 1e-9 ? arrival : undefined;
     const shrink = outgoing ? 1 - ease(landed / 0.1) : 0;
@@ -287,6 +337,10 @@ export function timeline(
     legs,
     duration,
     closing,
+    frameCount,
+    fps,
+    segments,
+    position,
     frame,
     countries,
     destinations,

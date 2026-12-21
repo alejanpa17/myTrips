@@ -1,6 +1,16 @@
 # Validation record
 
-## Round 4 · Labels, landing and speed
+## Round 5 · Project files and frame timing
+
+Tested 21 December 2026 on Windows with the production build in Chromium. All 30 Vitest cases and nine targeted browser tests passed. The current [portrait film](samples/Madrid-Munich-Bangkok-Munich.mp4), [contact sheet](samples/Madrid-Munich-Bangkok-Munich.jpg), [JSON project](samples/Travel-Wrapped.json) and [text project](samples/Travel-Wrapped.txt) cover Madrid → Munich → Bangkok → Munich. Generated files stay local in `samples/`.
+
+FFprobe read all 350 H.264 frames at 1080 × 1920 and 30 fps. The MP4 duration of 11.666667 seconds agrees with the player display of 00:11.667. FFmpeg decoded the complete video. All 20 sampled preview images matched the corresponding WebCodecs inputs before compression, including 0.4 and 0.5 seconds during the first moving fade.
+
+The chapter buttons start on frames 0, 11, 57, 71, 131, 145 and 206. The overview runs through frame 349. Tests checked the seven widths, clicking each phase, single-frame seeking and the end time. The timeline tests check every frame in a two-leg film at 24, 30 and 60 fps with and without an intro.
+
+At 0.3 zoom the horizon remained intact in landscape and portrait. The white aircraft remained distinct on Minimal Light and in a Greenland satellite view with animated clouds. Returning to the same time reproduced the same pixels. The offline test used a 390 × 844 Chromium viewport. JSON, text with settings, GeoJSON, GPX and KML downloads restored the same project and duration. A newer file version displayed an error. Reset restored the new defaults, and a reload retained the saved name, orange paint, enabled contrails, 0.65 zoom and 0.5 second fade.
+
+## Round 4 · Historical results
 
 Tested 21 December 2026 on Windows in Chromium against the production build. Generated media stays local in `samples/`. These runs replace the earlier files with the same names.
 

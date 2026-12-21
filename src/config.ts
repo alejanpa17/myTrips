@@ -1,4 +1,4 @@
-import { defaultMotion, sample, type Stop } from "./timeline";
+import { clamp, defaultMotion, sample, type Stop } from "./timeline";
 import presets from "./themes.json";
 export const themes = presets.map((t) => ({
   ...t,
@@ -19,12 +19,12 @@ export const defaults = {
   nations: false,
   rivers: false,
   lakes: true,
-  contrails: true,
+  contrails: false,
   altitude: 1,
   scale: 1,
-  paint: "#ff550f",
+  paint: "#ffffff",
   rotation: 0,
-  zoom: 1,
+  zoom: 0.6,
   pitch: 1,
   aspect: "16:9",
   sound: false,
@@ -45,7 +45,27 @@ export const sources = {
   credit: "",
 };
 export type Sources = typeof sources;
-export function project(name = "Atlantic escape", stops: Stop[] = sample) {
+export const projectName = "Travel Wrapped";
+export const zoomRange = { min: 0.3, max: 2.2 };
+export function project(name = projectName, stops: Stop[] = sample) {
   return { id: crypto.randomUUID(), name, stops, options: defaults };
 }
 export type Project = ReturnType<typeof project>;
+export function restoreOptions(saved: Partial<Options>): Options {
+  const theme = saved.theme;
+  const options = {
+    ...defaults,
+    ...saved,
+    theme: { ...themes[theme?.style ?? 0], ...theme },
+    highlight: { ...defaults.highlight, ...saved.highlight },
+  };
+  options.zoom = clamp(options.zoom, zoomRange.min, zoomRange.max);
+  options.vehicleFade = clamp(options.vehicleFade, 0.1, 1);
+  options.pace = clamp(options.pace, 0.4, 16);
+  options.minLeg = clamp(options.minLeg, 1, 7);
+  options.maxLeg = clamp(options.maxLeg, options.minLeg, 16);
+  options.transition = clamp(options.transition, 0.1, 1.5);
+  options.intro = clamp(options.intro, 0, 3);
+  options.outro = clamp(options.outro, 3, 10);
+  return options;
+}

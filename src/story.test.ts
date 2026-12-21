@@ -71,7 +71,9 @@ test("first visits and per-leg counts survive arbitrary seeks and a repeated arr
   expect(film.countries).toEqual(["ES", "DE", "TH"]);
   expect(film.destinations).toHaveLength(3);
   expect(film.frame(0.9).highlight).toBe("ES");
-  expect(film.frame(film.duration).overview).toBeCloseTo(4.8);
+  expect(film.frame(film.duration).overview).toBeCloseTo(
+    350 / 30 - film.closing,
+  );
   expect(film.frame(film.duration).scale).toBe(0);
   for (const i of [2, 0, 1, 2]) {
     const l = film.legs[i];
@@ -161,7 +163,7 @@ test("speed 4.5, 1 second floor, logarithmic duration and configurable caps", ()
       intro: 0.15,
       outro: 3,
     });
-    expect(slow.duration).toBeCloseTo(0.15 + 12 + 0.9 + 3);
+    expect(slow.duration).toBe(482 / 30);
   }
 });
 test("labels stay centered above dots, lift over obstacles and hide if clipped", () => {

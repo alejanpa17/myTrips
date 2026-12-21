@@ -294,6 +294,8 @@ export async function createStudio(canvas: HTMLCanvasElement) {
     orbit?: { lat: number; lon: number; distance: number },
   ) {
     const state = film.frame(time);
+    const projectOptions = o;
+    if (state.leg?.b.vehicle) o = { ...o, ...state.leg.b.vehicle };
     const { leg, normal, i, progress, finale: overview } = state;
     const { width: w, height: h } = ink,
       short = Math.min(w, h);
@@ -392,6 +394,7 @@ export async function createStudio(canvas: HTMLCanvasElement) {
       progress: number,
       seconds: number,
       opacity: number,
+      paint = o.paint,
     ) {
       const phase = progress * seconds * 2 * Math.PI;
       group.traverse((obj) => {
@@ -403,7 +406,11 @@ export async function createStudio(canvas: HTMLCanvasElement) {
             obj.material.transparent = opacity < 1;
             obj.material.needsUpdate = true;
           }
-          if (obj.material.name === "paint") obj.material.color.set(o.paint);
+          if (obj.material.name === "paint") {
+            obj.material.color.set(paint);
+            obj.material.roughness =
+              paint.toLowerCase() === "#ffffff" ? 0.54 : 0.27;
+          }
         }
         if (obj.name === "rotor") obj.rotation.y = time * 29;
         if (obj.name.startsWith("wheel")) obj.rotation.z = -phase * 1.6;
@@ -423,7 +430,12 @@ export async function createStudio(canvas: HTMLCanvasElement) {
       // The shortest departure gap equals the 100 ms touchdown shrink.
       oldModel = models.get(mode)!;
       const n = unit(old.b),
-        size = 1.14 * vehicles[mode].length * scale * o.scale * state.shrink;
+        size =
+          1.14 *
+          vehicles[mode].length *
+          scale *
+          (old.b.vehicle?.scale ?? projectOptions.scale) *
+          state.shrink;
       oldModel.quaternion.copy(attitude(heading(old, 1, distance), n));
       oldModel.position
         .copy(surface(n))
@@ -433,7 +445,13 @@ export async function createStudio(canvas: HTMLCanvasElement) {
         oldModel.position.lerp(camera.position, 0.085);
         oldModel.scale.multiplyScalar(0.915);
       }
-      animate(oldModel, 1, old.travel, 1);
+      animate(
+        oldModel,
+        1,
+        old.travel,
+        1,
+        old.b.vehicle?.paint ?? projectOptions.paint,
+      );
       scene.add(oldModel);
     }
     model =
@@ -489,7 +507,9 @@ export async function createStudio(canvas: HTMLCanvasElement) {
         shadow.scale.multiplyScalar(0.975);
       }
       shadow.material.uniforms.strength.value =
-        spec.shadow * state.opacity * (leg.air ? 0.84 : 1);
+        spec.shadow *
+        state.opacity *
+        (o.paint.toLowerCase() === "#ffffff" ? 1.12 : leg.air ? 0.84 : 1);
       const dir = after.clone().add(before).normalize();
       effects.direction.value.set(dir.dot(east), dir.dot(up));
     }
@@ -556,7 +576,7 @@ export async function createStudio(canvas: HTMLCanvasElement) {
                 ? Math.sin(Math.PI * t) ** 1.25 *
                     Math.min(0.13, previous.route.km / 35000) *
                     (previous.b.mode === "helicopter" ? 0.35 : 1) *
-                    o.altitude
+                    (previous.b.vehicle?.altitude ?? projectOptions.altitude)
                 : distance * 0.00065,
             );
             history.push(previous.air ? point : ribbon(point));

@@ -33,6 +33,7 @@ for (const aspect of ["16:9", "9:16"]) {
     // Test the handoff in Madrid and export from the second leg to ensure
     // the downloaded video still starts in Evenes.
     const active = page.locator(".chapters .current span");
+    await page.locator(".chapters .travel").first().click();
     await expect(active).toHaveText(["EVE", "MAD"]);
     await page.getByLabel("Next leg").click();
     await expect(active).toHaveText(["MAD", "MUC"]);

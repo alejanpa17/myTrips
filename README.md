@@ -22,13 +22,23 @@ Use localhost or HTTPS. WebGL2 is required. Export also needs a browser and devi
 
 ## Make a film
 
-1. The demo opens over the Atlantic. Press Space to play or pause and drag anywhere on the timeline to scrub. The speed button beside the speaker changes preview playback only.
+1. The demo and new projects start with the name **Travel Wrapped**. Press Space to play or pause. Drag along the timeline to scrub, click a chapter to jump to its first frame, or use the left and right arrow keys on the scrubber to move by one frame. The speed button beside the speaker changes preview playback only.
 2. Open the project name to create, rename or switch projects. Changes save automatically in this browser. Use the undo and redo buttons or Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z. On small screens the project menu also contains the history controls.
 3. Choose **Add destination** for a city, airport name, IATA or ICAO code or decimal latitude and longitude. **Paste route** accepts lines, semicolons and arrows. Try `MAD > EVE > MAD > MUC > INN > MUC > PRG > MUC`. Review the selected matches before adding them. **Pick on map** lets you drag, zoom and tap on Earth. A stop's menu has its coordinates, date, duplicate, move, insert and delete controls.
 4. Click the file icon next to **Destinations** to append a GPX track, GPX waypoints, KML LineString, GeoJSON points or LineStrings, or a text list. Start an empty project to use a track by itself. Each track becomes a leg with two named endpoints and intermediate coordinates. Give the endpoints short names for the film.
 5. Choose the transport between two stops. Aircraft use great circles. Imported GPS tracks take priority. For a car, convertible, camper van, motorcycle, bus, bicycle or walking leg, choose **Use real roads** once to enable automatic routing. Routes are prepared before playback and saved in IndexedDB. A **Direct** warning identifies a leg that will follow the terrain between the two points. Trains and boats need imported tracks for an accurate path.
 6. **Style** controls the six themes, relief, layers, colors, lights and focus effects. Move an effect to zero to disable it. In Political Map select a country and adjust its fill. **Motion** sets camera zoom, pitch, intro and outro rotation, travel speed, vehicle size, paint, altitude, contrails and the original instrumental score. The Motion speed slider changes the exported duration.
 7. Choose 16:9, 9:16, 1:1 or 4:5 above the preview. **Export video** offers short sides of 360, 720, 1080 or 2160 pixels and 24, 30 or 60 fps. Keep the tab open. The finished file downloads without a watermark. Basic source credits are stored in the MP4 comment field. Platforms may discard metadata, so include applicable [map and imagery credits](CREDITS.md) in the post or accompanying description.
+
+## Save or share a route
+
+Select **Export route** next to **Import travel file** in Destinations. Downloads work offline. The filename comes from the project name, for example `Travel-Wrapped.json`.
+
+* **JSON** saves the full project. Version 1 includes the ordered stops, country and airport codes, coordinates, dates, transport and vehicle settings for each incoming leg, route geometry, map theme, animation options and frame rate.
+* **Plain text** puts a pasteable route such as `MAD > MUC > BKK` on the first line. Keep **Include project settings** enabled for lossless re-import. Turning it off saves only the list and opens the usual bulk review on import.
+* **GPX**, **KML** and **GeoJSON** include geographic coordinates plus the project metadata. Some other editors discard metadata. Keep the original file to preserve the settings.
+
+Importing a project opens a separate copy. Other travel files still append stops or tracks. Unknown project versions produce an error. Downloaded files exclude internal project IDs, browser preferences, service credentials and cached tiles. They include exact locations, dates and any routed or imported track geometry. A direct fallback remains direct when imported. Review the route before sharing it.
 
 ## Trip story
 
@@ -37,6 +47,10 @@ Try `MAD > MUC > BKK > MUC`. The camera tracks the vehicle with a small lead. A 
 **Motion** sets travel speed from 0.4 to 16. The default of 4.5 gives Madrid → Munich about 1.53 seconds of travel and Munich → Bangkok about 2.03 seconds. Movement lasts between 1 and 7 seconds per leg by default. Change the minimum and maximum to control how much the speed slider can shorten or extend each trip. You can also adjust the gap, intro and outro lengths, landing burst, vehicle fade, label opacity, destination reveal and country highlights.
 
 **Style** sets the tint, padding and corner radius of the flag labels. Minimal Light uses dark lettering on a pale background. Labels stay above their dots and move up to clear the vehicle.
+
+New projects start with white vehicles, contrails off, a 0.2 second moving fade and camera zoom 0.6. **Motion → Reset to defaults** restores the vehicle and motion settings. Saved projects retain their names and in-range choices. The zoom range is 0.3 to 2.2.
+
+The player includes Intro when enabled, travel, transitions and Overview. Chapter widths count the video frames in each phase. Changing the export frame rate updates the time display and frame boundaries. The clock includes milliseconds and stops at the end of the last encoded frame. The vehicle fade overlaps travel and changes no chapter lengths.
 
 The header controls the editor appearance. **System** follows the device, and **Dark** or **Light** override it locally. All three keep the film’s selected map theme.
 

@@ -43,6 +43,7 @@ import {
   restore,
 } from "./store";
 import { project } from "./config";
+import { filename } from "./routeFile";
 import { lookup } from "./places";
 import { RoutePanel, Modal, Icon, type DB } from "./ui";
 import { Look, Settings } from "./options";
@@ -51,10 +52,16 @@ import { score } from "./audio";
 import "@fontsource-variable/manrope";
 import "./style.css";
 
-const clock = (t: number) =>
-  [Math.floor(t / 60), Math.floor(t % 60)]
-    .map((n) => String(n).padStart(2, "0"))
-    .join(":");
+const clock = (t: number) => {
+  const ms = Math.round(t * 1000);
+  return (
+    [Math.floor(ms / 60000), Math.floor(ms / 1000) % 60]
+      .map((n) => String(n).padStart(2, "0"))
+      .join(":") +
+    "." +
+    String(ms % 1000).padStart(3, "0")
+  );
+};
 const videoSize = (aspect: string, short: number) => {
   const [x, y] = aspect.split(":").map(Number);
   const even = (n: number) => Math.round(n / 2) * 2;
@@ -108,6 +115,7 @@ function App() {
     outro,
     burst,
     vehicleFade,
+    fps,
   } = o;
   const film = useMemo(
     () =>
@@ -123,6 +131,7 @@ function App() {
           outro,
           burst,
           vehicleFade,
+          fps,
         },
         studio?.locate,
       ),
@@ -137,6 +146,7 @@ function App() {
       outro,
       burst,
       vehicleFade,
+      fps,
       studio,
     ],
   );
@@ -157,15 +167,13 @@ function App() {
     [error, fail] = useState("");
   const [preparing, load] = useState("Loading Earth"),
     [progress, report] = useState<number>();
-  const [resolution, size] = useState(1080),
-    [fps, frequency] = useState(30);
+  const [resolution, size] = useState(1080);
   const canvas = useRef<HTMLCanvasElement>(null),
     abort = useRef<AbortController>(null);
   const drag = useRef<
     { x: number; y: number; lat: number; lon: number } | undefined
   >(undefined);
-  const now = clamp(time, 0, film.duration),
-    frame = film.frame(now),
+  const { time: now, renderTime, segment: active } = film.position(time),
     busy = progress !== undefined;
   const preview = videoSize(o.aspect, settings.preview),
     output = videoSize(o.aspect, resolution);
@@ -176,14 +184,16 @@ function App() {
   const fallback = film.legs.some((l) => !l.air && l.b.track === undefined);
   const routed = film.legs.some(
     (l, i) =>
-      !l.air && l.b.track !== undefined && stops[i + 1].track === undefined,
+      !l.air &&
+      l.b.track !== undefined &&
+      (stops[i + 1].track === undefined || l.b.pathSource === "road"),
   );
   const decide = (answer: boolean) => configure({ ...settings, roads: answer });
   const seek = useCallback(
     (n: number) => {
       play(false);
       explore(undefined);
-      tick(clamp(n, 0, film.duration));
+      tick(film.position(n, true).time);
     },
     [film],
   );
@@ -249,7 +259,7 @@ function App() {
   useEffect(() => {
     if (!studio || loading || busy) return;
     studio.resize(preview.width, preview.height);
-    studio.draw(film, now, o, db?.cities, orbit);
+    studio.draw(film, renderTime, o, db?.cities, orbit);
   }, [
     studio,
     loading,
@@ -257,7 +267,7 @@ function App() {
     preview.width,
     preview.height,
     film,
-    now,
+    renderTime,
     o,
     db,
     orbit,
@@ -340,14 +350,14 @@ function App() {
             .filter(Boolean)
             .join(" "),
         },
-        film.duration,
+        film.frameCount,
         (t) => studio.draw(film, t, o, db?.cities),
         report,
         controller.signal,
         o.sound ? score(film.duration, o.volume) : undefined,
       );
       const a = document.createElement("a");
-      a.download = (name || "Travel Wrapped") + ".mp4";
+      a.download = filename(name, "mp4");
       a.href = URL.createObjectURL(blob);
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 60000);
@@ -420,6 +430,7 @@ function App() {
         <div className="scroll" key={tab}>
           {tab === 0 ? (
             <RoutePanel
+              canExport={!loading && !!studio}
               locate={studio?.locate}
               film={film}
               db={db}
@@ -592,17 +603,27 @@ function App() {
             <div className="timer">
               {clock(now)} <span>/</span> <span>{clock(film.duration)}</span>
             </div>
+            {active && (
+              <span className="currentPhase">
+                {active.kind === "travel"
+                  ? "Leg " + (active.legIndex + 1)
+                  : active.kind === "intro"
+                    ? "Intro"
+                    : active.kind === "overview"
+                      ? "Overview"
+                      : "Change"}
+              </span>
+            )}
             <div className="transport">
               <Icon
                 title="Previous leg"
                 disabled={!readyToPlay}
-                onClick={() =>
-                  seek(
-                    frame.u > 0.08
-                      ? frame.leg.start
-                      : (film.legs[frame.i - 1]?.start ?? 0),
-                  )
-                }
+                onClick={() => {
+                  const target = film.segments.findLast(
+                    (s) => s.kind === "travel" && s.first / fps < now - 0.15,
+                  );
+                  seek(target ? target.first / fps : 0);
+                }}
               >
                 <SkipBack />
               </Icon>
@@ -618,7 +639,11 @@ function App() {
                 title="Next leg"
                 disabled={!readyToPlay}
                 onClick={() =>
-                  seek(film.legs[frame.i + 1]?.start ?? film.duration)
+                  seek(
+                    (film.segments.find(
+                      (s) => s.kind === "travel" && s.first / fps > now,
+                    ) ?? film.segments.at(-1))!.first / fps,
+                  )
                 }
               >
                 <SkipForward />
@@ -647,51 +672,73 @@ function App() {
           <div className="scrubber">
             <div className="track">
               <div style={{ width: percent + "%" }} />
-              {film.legs.length <= 50 &&
-                film.legs
+              {film.segments.length <= 80 &&
+                film.segments
                   .slice(1)
-                  .map((l) => (
+                  .map((s) => (
                     <i
-                      key={l.start}
-                      style={{ left: (100 * l.start) / film.duration + "%" }}
+                      key={s.first}
+                      style={{ left: (100 * s.first) / film.frameCount + "%" }}
                     />
                   ))}
             </div>
-            <div className="chapters">
-              {film.legs.length > 50 ? (
-                <div>
-                  Leg {frame.i + 1} of {film.legs.length} · {frame.leg.a.name} →{" "}
-                  {frame.leg.b.name}
-                </div>
-              ) : (
-                film.legs.map(({ a, b, seconds, start }, i) => {
-                  const I = vehicles[b.mode].icon;
-                  return (
-                    <div
-                      key={start}
-                      style={{ flex: seconds }}
-                      className={i === frame.i ? "current" : ""}
-                    >
-                      {film.legs.length <= 7 && (
-                        <>
-                          <span>{a.code || a.name}</span>
-                          <I size={15} />
-                          <span>{b.code || b.name}</span>
-                        </>
-                      )}
-                    </div>
-                  );
-                })
-              )}
+            <div className="chapters" role="group" aria-label="Video chapters">
+              {film.segments.map((s) => {
+                const { a, b } = film.legs[s.legIndex];
+                const Symbol = vehicles[b.mode].icon;
+                const label =
+                  s.kind === "travel"
+                    ? a.name + " → " + b.name
+                    : s.kind === "intro"
+                      ? "Intro"
+                      : s.kind === "transition"
+                        ? "Transition at " + a.name
+                        : "Overview";
+                return (
+                  <button
+                    key={s.first}
+                    type="button"
+                    disabled={!readyToPlay}
+                    title={label + " · " + clock(s.first / fps)}
+                    aria-label={label}
+                    aria-current={active === s ? "step" : undefined}
+                    className={s.kind + (active === s ? " current" : "")}
+                    style={{
+                      left: (100 * s.first) / film.frameCount + "%",
+                      width: (100 * s.frames) / film.frameCount + "%",
+                    }}
+                    onClick={() => seek(s.first / fps)}
+                  >
+                    {s.kind === "travel" ? (
+                      <>
+                        <span>{a.code || a.name}</span>
+                        <Symbol size={15} />
+                        <span>{b.code || b.name}</span>
+                      </>
+                    ) : (
+                      <span>
+                        {s.kind === "transition" ? "Transition" : label}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
             </div>
             <input
               aria-label="Timeline"
               type="range"
               min={0}
-              step=".001"
+              step="any"
+              onKeyDown={(e) => {
+                if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+                  e.preventDefault();
+                  seek(now + (e.key === "ArrowLeft" ? -1 : 1) / fps);
+                }
+              }}
               max={film.duration || 1}
               value={now}
               disabled={!readyToPlay}
+              aria-valuetext={clock(now) + " of " + clock(film.duration)}
               onChange={(e) => seek(+e.target.value)}
             />
             <b className="head" style={{ left: percent + "%" }} />
@@ -794,7 +841,7 @@ function App() {
             <button
               className="secondary"
               onClick={() => {
-                switchTo(project("Untitled trip", []));
+                switchTo(project(undefined, []));
                 seek(0);
                 select(0);
                 close();
@@ -857,7 +904,9 @@ function App() {
               <select
                 disabled={busy}
                 value={fps}
-                onChange={(e) => frequency(+e.target.value)}
+                onChange={(e) =>
+                  change({ options: { ...o, fps: +e.target.value } })
+                }
               >
                 {[24, 30, 60].map((n) => (
                   <option key={n} value={n}>
@@ -885,7 +934,11 @@ function App() {
               </div>
             </>
           ) : (
-            <button className="primary" onClick={download}>
+            <button
+              className="primary"
+              disabled={!readyToPlay}
+              onClick={download}
+            >
               <Download size={17} />
               Download MP4
             </button>

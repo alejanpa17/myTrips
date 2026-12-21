@@ -15,7 +15,10 @@ export function profile(mode: string) {
     return "routing";
 }
 export const needsRoad = (s: Stop, i: number) =>
-  i > 0 && !!profile(s.mode) && s.track === undefined;
+  i > 0 &&
+  !!profile(s.mode) &&
+  s.track === undefined &&
+  s.pathSource !== "direct";
 export function routeKey(a: Stop, b: Stop, s: Sources) {
   const kind = profile(b.mode)!;
   return JSON.stringify([

@@ -1,6 +1,13 @@
 import { useState, type ReactNode } from "react";
 import { Check } from "lucide-react";
-import { themes, type Options, type Sources } from "./config";
+import {
+  defaults,
+  zoomRange,
+  themes,
+  type Options,
+  type Sources,
+} from "./config";
+import { defaultMotion } from "./timeline";
 import { endpoints } from "./routing";
 import { change, configure, useStore } from "./store";
 import { Modal } from "./ui";
@@ -69,7 +76,29 @@ export function Look({ motion, studio }: { motion: boolean; studio?: Studio }) {
   if (motion)
     return (
       <div className="settings">
-        <h2>Camera & timing</h2>
+        <div className="row">
+          <h2>Motion</h2>
+          <button
+            className="secondary"
+            title="Reset motion and vehicle settings"
+            onClick={() =>
+              update({
+                ...defaultMotion,
+                zoom: defaults.zoom,
+                pitch: defaults.pitch,
+                rotation: defaults.rotation,
+                scale: defaults.scale,
+                altitude: defaults.altitude,
+                paint: defaults.paint,
+                contrails: defaults.contrails,
+                reveal: defaults.reveal,
+                theme: { ...t, labelOpacity: themes[t.style].labelOpacity },
+              })
+            }
+          >
+            Reset to defaults
+          </button>
+        </div>
         <Slider
           label="Travel speed"
           value={o.pace}
@@ -151,8 +180,8 @@ export function Look({ motion, studio }: { motion: boolean; studio?: Studio }) {
         <Slider
           label="Camera zoom"
           value={o.zoom}
-          min={0.65}
-          max={2.2}
+          min={zoomRange.min}
+          max={zoomRange.max}
           set={(zoom) => update({ zoom })}
         />
         <Slider
@@ -195,17 +224,19 @@ export function Look({ motion, studio }: { motion: boolean; studio?: Studio }) {
         <div className="row">
           Paint
           <div className="flex items-center gap-2">
-            {["#ff550f", "#1686ff", "#282b42", "#f2ca30"].map((paint) => (
-              <button
-                key={paint}
-                aria-label={"Paint " + paint}
-                style={{ background: paint }}
-                className="swatch"
-                onClick={() => update({ paint })}
-              >
-                {o.paint === paint && <Check size={14} />}
-              </button>
-            ))}
+            {["#ffffff", "#ff550f", "#1686ff", "#282b42", "#f2ca30"].map(
+              (paint) => (
+                <button
+                  key={paint}
+                  aria-label={"Paint " + paint}
+                  style={{ background: paint }}
+                  className="swatch"
+                  onClick={() => update({ paint })}
+                >
+                  {o.paint === paint && <Check size={14} />}
+                </button>
+              ),
+            )}
             <input
               type="color"
               aria-label="Custom paint"

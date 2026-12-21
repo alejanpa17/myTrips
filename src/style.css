@@ -599,6 +599,7 @@ canvas {
   bottom: -3px;
   width: 2px;
   background: var(--accent);
+  transform: translateX(-1px);
   pointer-events: none;
 }
 .head:before {
@@ -615,13 +616,19 @@ canvas {
     0 2px 5px #702c112e;
 }
 .chapters {
-  display: flex;
+  position: relative;
   height: 38px;
-  gap: 5px;
   margin-top: 10px;
 }
-.chapters > div {
+.chapters > button {
+  position: absolute;
+  top: 0;
+  height: 100%;
   min-width: 0;
+  container-type: inline-size;
+  box-shadow:
+    inset 1px 0 var(--surface),
+    inset -1px 0 var(--surface);
   background: var(--soft);
   border-radius: 7px;
   display: flex;
@@ -634,6 +641,78 @@ canvas {
   letter-spacing: 0.25px;
   overflow: hidden;
 }
+.chapters .transition {
+  background: repeating-linear-gradient(
+    115deg,
+    var(--line),
+    var(--line) 2px,
+    var(--soft) 2px,
+    var(--soft) 6px
+  );
+}
+.chapters .transition span {
+  font-size: 10px;
+}
+.chapters .travel {
+  gap: 7px;
+}
+.chapters .transition.current {
+  background: var(--tint);
+}
+.chapters > button:hover {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+@container (width < 125px) {
+  .chapters .travel span {
+    font-size: 10px;
+  }
+}
+@container (width < 94px) {
+  .chapters .travel span {
+    display: none;
+  }
+}
+@container (width < 11px) {
+  .chapters .intro span,
+  .chapters .overview span,
+  .chapters .travel svg {
+    visibility: hidden;
+  }
+}
+.currentPhase {
+  display: none;
+}
+@container (width < 570px) {
+  .currentPhase {
+    display: block;
+    position: absolute;
+    left: 68px;
+    max-width: calc(50% - 128px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 10px;
+    color: var(--muted);
+  }
+}
+
+@container (width < 75px) {
+  .chapters .transition span {
+    display: none;
+  }
+  .chapters .overview span {
+    font-size: 10px;
+  }
+}
+@container (width < 47px) {
+  .chapters .intro span,
+  .chapters .overview span {
+    font-size: 9px;
+    white-space: nowrap;
+    writing-mode: vertical-rl;
+    transform: rotate(180deg);
+    letter-spacing: 0;
+  }
+}
 .chapters .current {
   background: var(--tint);
   color: var(--accent);
@@ -643,11 +722,36 @@ canvas {
 }
 .scrubber input {
   position: absolute;
-  inset: -6px 0 0;
+  top: -8px;
+  left: 0;
   width: 100%;
-  height: calc(100% + 6px);
+  height: 22px;
+  appearance: none;
+  touch-action: pan-y;
+  cursor: ew-resize;
   opacity: 0;
   margin: 0;
+}
+.scrubber input::-webkit-slider-thumb {
+  appearance: none;
+  width: 0;
+  height: 20px;
+}
+.scrubber input::-moz-range-thumb {
+  width: 0;
+  border: 0;
+}
+.player {
+  container-type: inline-size;
+}
+@container (width < 570px) {
+  .timer span:first-child {
+    display: none;
+  }
+  .timer span:last-child {
+    display: block;
+    margin-left: 0;
+  }
 }
 .credits {
   align-self: flex-end;
@@ -858,7 +962,7 @@ input[type="checkbox"] {
 .appearance:focus-within,
 .format:focus-within,
 .search:focus-within,
-.scrubber:focus-within {
+.scrubber:has(input:focus-visible) {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
@@ -992,7 +1096,7 @@ input[type="color"] {
   .player {
     padding: 12px;
   }
-  .chapters > div {
+  .chapters > button {
     gap: 4px;
   }
 }
@@ -1077,11 +1181,14 @@ input[type="color"] {
   .transport .icon svg {
     width: 15px;
   }
+  .scrubber input {
+    height: 18px;
+  }
   .chapters {
     margin-top: 6px;
-    height: 25px;
+    height: 28px;
   }
-  .chapters > div {
+  .chapters > button {
     font-size: 10px;
   }
   .chapters svg {

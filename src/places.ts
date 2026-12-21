@@ -84,6 +84,7 @@ export function lookup(rows: Row[]) {
 }
 export const split = (text: string) =>
   text
+    .replace(/^# Travel Wrapped .*$/gm, "")
     .split(/[>→;\n]+/)
     .map((x) => x.trim())
     .filter(Boolean);
@@ -93,6 +94,8 @@ export function reverse(stops: Stop[]) {
       ...s,
       mode: stops[i + 1]?.mode ?? s.mode,
       track: stops[i + 1]?.track?.slice().reverse(),
+      pathSource: stops[i + 1]?.pathSource,
+      vehicle: stops[i + 1]?.vehicle,
     }))
     .reverse();
 }
@@ -100,8 +103,8 @@ export function reorder(stops: Stop[], from: number, to: number) {
   const result = stops.slice();
   result.splice(clamp(to, 0, stops.length - 1), 0, ...result.splice(from, 1));
   return result.map((s, i) =>
-    s.track && stops[stops.indexOf(s) - 1] !== result[i - 1]
-      ? { ...s, track: undefined }
+    (s.track || s.pathSource) && stops[stops.indexOf(s) - 1] !== result[i - 1]
+      ? { ...s, track: undefined, pathSource: undefined }
       : s,
   );
 }

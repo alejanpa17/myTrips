@@ -1,8 +1,7 @@
 import { create } from "zustand";
 import { get, set } from "idb-keyval";
 import {
-  defaults,
-  themes,
+  restoreOptions,
   project,
   sources,
   type Project,
@@ -32,7 +31,7 @@ type State = {
   warning: string;
 };
 export const useStore = create<State>(() => ({
-  trip: project("European Summer", demo),
+  trip: project(undefined, demo),
   projects: [],
   past: [],
   future: [],
@@ -49,21 +48,8 @@ export async function restore() {
       get<Project[]>("trips"),
       Promise.resolve(JSON.parse(localStorage.getItem("settings") ?? "{}")),
     ]);
-    for (const entry of projects ?? []) {
-      const o = entry.options;
-      const legacy = o.minLeg === undefined;
-      entry.options = {
-        ...defaults,
-        ...o,
-        theme: { ...themes[o.theme.style], ...o.theme },
-        // Upgrade the old default and retain explicit speed choices.
-        pace: legacy && o.pace === 1 ? defaults.pace : o.pace,
-        transition:
-          legacy && (o.transition === undefined || o.transition === 0.6)
-            ? defaults.transition
-            : o.transition,
-      };
-    }
+    for (const entry of projects ?? [])
+      entry.options = restoreOptions(entry.options);
     put({
       trip: projects?.[0] ?? state().trip,
       projects: projects ?? [],

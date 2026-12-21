@@ -8,7 +8,7 @@ test("the Motion and Style panels control the timeline and the labels on the map
   await replaceTrip(page, "MAD > MUC > BKK > MUC");
   const seek = page.getByLabel("Timeline");
   const duration = async () => Number(await seek.getAttribute("max"));
-  expect(await duration()).toBeCloseTo(11.63914, 4);
+  expect(await duration()).toBeCloseTo(350 / 30, 4);
   await page.getByText("Style", { exact: true }).click();
   await page.getByText("Minimal Light", { exact: true }).click();
   await expect(page.getByLabel("Tint", { exact: true })).toHaveValue("#fffdf6");
@@ -86,11 +86,11 @@ test("the Motion and Style panels control the timeline and the labels on the map
   await expect(slider("Minimum leg duration")).toHaveValue("1");
   await expect(slider("Maximum leg duration")).toHaveValue("7");
   await expect(slider("Gap between legs")).toHaveValue("0.45");
-  await expect(slider("Vehicle fade-in duration")).toHaveValue("0.5");
+  await expect(slider("Vehicle fade-in duration")).toHaveValue("0.2");
   await slider("Travel speed").press("End");
-  await expect.poll(duration).toBeCloseTo(9.05);
+  await expect.poll(duration).toBeCloseTo(272 / 30);
   await slider("Minimum leg duration").fill("2");
-  await expect.poll(duration).toBeCloseTo(12.05);
+  await expect.poll(duration).toBeCloseTo(362 / 30);
   await slider("Label background opacity").fill("48");
   await page.getByLabel("Landing burst intensity").selectOption("off");
   await expect(page.locator(".saved")).toContainText("Saved");
@@ -99,5 +99,5 @@ test("the Motion and Style panels control the timeline and the labels on the map
   await page.getByText("Motion", { exact: true }).click();
   await expect(slider("Label background opacity")).toHaveValue("48");
   await expect(page.getByLabel("Landing burst intensity")).toHaveValue("off");
-  await expect.poll(duration).toBeCloseTo(12.05);
+  await expect.poll(duration).toBeCloseTo(362 / 30);
 });
