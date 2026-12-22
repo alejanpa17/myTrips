@@ -10,7 +10,7 @@ import {
 import codes from "./flags.json";
 import { country } from "./places";
 import type { Options } from "./config";
-import type { MarkOverlay } from "./overlay";
+import type { Overlay } from "./overlay";
 import type { PerspectiveCamera, Vector3 } from "three";
 
 export function drawFlag(
@@ -73,53 +73,77 @@ export function distanceText(km: number, count: number, miles: boolean) {
 
 type Theme = Options["theme"];
 export function labelPill(
-  ctx: CanvasRenderingContext2D,
+  overlay: Overlay,
   atlas: ImageBitmap,
   theme: Theme,
   name: string,
   cc: string,
   size: number,
   maxWidth = 285,
+  zoom = 1,
 ) {
-  ctx.font = "800 " + size + 'px "Manrope Variable",Arial';
+  const ctx = overlay.ctx;
+  const font = "800 " + size + 'px "Manrope Variable",Arial';
+  ctx.font = font;
   const flagSize = size * 1.04;
   const lead = cc ? flagSize + size * 0.36 : 0;
   const padding = (theme.labelPadding * size) / 23;
   const width =
     Math.min(ctx.measureText(name).width, maxWidth) + lead + 2 * padding;
   const height = size * 1.16 + 1.14 * padding;
-  function paint(x: number, y: number, scale = 1) {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.scale(scale, scale);
-    ctx.save();
-    ctx.globalAlpha *= theme.labelOpacity;
-    ctx.fillStyle = theme.labelTint;
-    ctx.beginPath();
-    ctx.roundRect(
-      -width / 2,
-      -height / 2,
-      width,
-      height,
-      Math.min(height / 2, (theme.labelRadius * size) / 23),
+  function paint(x: number, y: number, opacity: number, scale = 1) {
+    const key = JSON.stringify([
+      "label",
+      name,
+      cc,
+      size,
+      maxWidth,
+      theme.labelPadding,
+      theme.labelRadius,
+      theme.labelOpacity,
+      theme.labelTint,
+      theme.labels,
+      theme.style,
+    ]);
+    overlay.paint(
+      key,
+      x,
+      y,
+      width + 24,
+      height + 24,
+      opacity,
+      (ctx) => {
+        ctx.font = font;
+        ctx.save();
+        ctx.globalAlpha *= theme.labelOpacity;
+        ctx.fillStyle = theme.labelTint;
+        ctx.beginPath();
+        ctx.roundRect(
+          -width / 2,
+          -height / 2,
+          width,
+          height,
+          Math.min(height / 2, (theme.labelRadius * size) / 23),
+        );
+        ctx.fill();
+        ctx.restore();
+        const left = padding - width / 2;
+        if (cc) drawFlag(ctx, atlas, cc, left, -flagSize * 0.375, flagSize);
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = theme.labels;
+        ctx.shadowColor = theme.style === 4 ? "#ffffff70" : "#02071690";
+        ctx.shadowBlur = 2;
+        ctx.fillText(name, left + lead, 0.3, maxWidth);
+      },
+      zoom * scale,
     );
-    ctx.fill();
-    ctx.restore();
-    const left = padding - width / 2;
-    if (cc) drawFlag(ctx, atlas, cc, left, -flagSize * 0.375, flagSize);
-    ctx.textAlign = "left";
-    ctx.textBaseline = "middle";
-    ctx.fillStyle = theme.labels;
-    ctx.shadowColor = theme.style === 4 ? "#ffffff70" : "#02071690";
-    ctx.shadowBlur = 2;
-    ctx.fillText(name, left + lead, 0.3, maxWidth);
-    ctx.restore();
   }
-  return { width, height, paint };
+  return { width: width * zoom, height: height * zoom, paint };
 }
 
 export function story(
-  ctx: CanvasRenderingContext2D,
+  overlay: Overlay,
   film: Film,
   state: ReturnType<Film["frame"]>,
   o: Options,
@@ -128,41 +152,74 @@ export function story(
   flags: ImageBitmap,
   orbit: boolean,
   reveal: number,
-  mark: MarkOverlay,
 ) {
   const { leg, finale: overview, distanceAlpha, highlight, intensity } = state;
-  const m = Math.min(ctx.canvas.width, ctx.canvas.height) / 720;
-  const w = ctx.canvas.width / m,
-    h = ctx.canvas.height / m;
-  const ink = "#fff",
-    gold = o.theme.route;
+  const m = overlay.scale;
+  const {
+    ctx,
+    screen: { x: w, y: h },
+  } = overlay;
   const occupied: Bounds[] = [];
-  // The collision boxes omit shadows, moving rings and parts of the card.
-  // Track the painted bounds separately, including antialiasing at the edges.
-  function cover(
+  function font(size: number, weight = 800) {
+    return weight + " " + size + 'px "Manrope Variable",Arial';
+  }
+  // A changing distance reuses the same digits. Measure each prefix so
+  // kerning and proportional widths keep the complete string centered.
+  function counter(
+    text: string,
+    x: number,
+    y: number,
+    alpha: number,
+    size: number,
+    color: string,
+    maxWidth = Infinity,
+    shadow = "",
+  ) {
+    if (alpha <= 0) return;
+    const face = font(size);
+    ctx.font = face;
+    const width = ctx.measureText(text).width;
+    const scale = Math.min(1, maxWidth / width);
+    const parts = overlay.reference ? [text] : [...text];
+    let prefix = "";
+    for (const part of parts) {
+      prefix += part;
+      if (part === " ") continue;
+      const advance = ctx.measureText(part).width;
+      const center = ctx.measureText(prefix).width - (width + advance) / 2;
+      const pad = shadow ? 20 : 8;
+      overlay.paint(
+        JSON.stringify(["counter", part, face, color, shadow]),
+        x + center * scale,
+        y,
+        advance + pad * 2,
+        size * 1.25 + pad * 2,
+        alpha,
+        (c) => {
+          c.font = face;
+          c.textAlign = "center";
+          c.textBaseline = "middle";
+          if (shadow) {
+            c.shadowColor = shadow;
+            c.shadowOffsetY = 2 * m;
+            c.shadowBlur = 5 * m;
+          }
+          c.fillStyle = color;
+          c.fillText(part, 0, 0);
+        },
+        scale,
+        1,
+      );
+    }
+  }
+  function box(
+    ctx: CanvasRenderingContext2D,
     x: number,
     y: number,
     width: number,
     height: number,
-    pad = 12,
-    stable?: string,
+    r: number,
   ) {
-    mark(
-      (x - width / 2 - pad) * m,
-      (y - height / 2 - pad) * m,
-      (width + 2 * pad) * m,
-      (height + 2 * pad) * m,
-      stable,
-    );
-  }
-  ctx.save();
-  ctx.scale(m, m);
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  function font(size: number, weight = 800) {
-    ctx.font = weight + " " + size + 'px "Manrope Variable",Arial';
-  }
-  function box(x: number, y: number, width: number, height: number, r: number) {
     const grad = ctx.createLinearGradient(x, y, x + width, y + height);
     grad.addColorStop(0, "#192e46f7");
     grad.addColorStop(1, "#081525f5");
@@ -178,9 +235,6 @@ export function story(
     ctx.shadowColor = "transparent";
     ctx.stroke();
   }
-  function flag(cc: string, x: number, y: number, size: number) {
-    drawFlag(ctx, flags, cc, x, y, size);
-  }
   function project(s: Stop) {
     const n = unit(s),
       p = surface(n);
@@ -188,15 +242,6 @@ export function story(
     const q = p.project(camera);
     if (Math.max(Math.abs(q.x), Math.abs(q.y)) > 1) return;
     return { x: ((1 + q.x) * w) / 2, y: ((1 - q.y) * h) / 2 };
-  }
-  function circle(r: number, fill: string, stroke: string, line: number) {
-    ctx.beginPath();
-    ctx.arc(0, 0, r, 0, Math.PI * 2);
-    ctx.fillStyle = fill;
-    ctx.fill();
-    ctx.lineWidth = line;
-    ctx.strokeStyle = stroke;
-    ctx.stroke();
   }
   const ending = orbit ? 1 : ease((overview - 1.6) / 1.4);
   const size = Math.max(56, 78 * o.scale);
@@ -209,10 +254,8 @@ export function story(
   const clearance = !orbit ? size * Math.max(incoming, state.shrink) : 0;
   if (clearance) occupied.push([w / 2, h / 2, clearance * 2, clearance * 2]);
   if (!orbit && highlight && intensity > 0 && ending < 1) {
-    ctx.save();
-    ctx.globalAlpha = intensity * (1 - ending);
     const label = labelPill(
-      ctx,
+      overlay,
       flags,
       o.theme,
       country(highlight),
@@ -221,16 +264,13 @@ export function story(
       420,
     );
     const y = 52 - 8 * (1 - intensity);
-    label.paint(w / 2, y);
-    cover(w / 2, y, label.width, label.height);
+    label.paint(w / 2, y, intensity * (1 - ending));
     occupied.push([w / 2, y, label.width, label.height]);
-    ctx.restore();
   }
   if (!orbit && distanceAlpha > 0 && state.arrival) {
     const p = project(state.arrival.b);
     if (p) {
-      ctx.save();
-      font(29);
+      ctx.font = font(29);
       const text = distanceText(state.arrival.route.km, state.count, o.miles);
       const width = ctx.measureText(text).width;
       const rise = 12 * (1 - ease(state.landed / 0.36));
@@ -244,15 +284,17 @@ export function story(
         base +
         Math.max(0, h / 2 + clearance + 20 - base) * nearVehicle * incoming;
       const edge = Math.min(p.x - width / 2, w - p.x - width / 2, h - y - 13);
-      ctx.globalAlpha = distanceAlpha * ease(edge / 26);
-      ctx.shadowColor = o.theme.style === 4 ? "#ffffffcc" : "#041126df";
-      ctx.shadowOffsetY = 2 * m;
-      ctx.shadowBlur = 5 * m;
-      ctx.fillStyle = o.theme.labels;
-      ctx.fillText(text, p.x, y);
-      cover(p.x, y, width, 34, 18);
+      counter(
+        text,
+        p.x,
+        y,
+        distanceAlpha * ease(edge / 26),
+        29,
+        o.theme.labels,
+        Infinity,
+        o.theme.style === 4 ? "#ffffffcc" : "#041126df",
+      );
       if (edge > 0) occupied.push([p.x, y, width, 34]);
-      ctx.restore();
     }
   }
   const wide = w / h >= 1.45,
@@ -290,32 +332,32 @@ export function story(
       (active ? 6 - 2 * (landed ? ease(state.landed / 0.5) : ending) : 4) +
       (landed ? 9 * state.burst : 0) +
       pulse * 2;
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.scale(appear, appear);
     if (landed && state.ring > 0) {
-      ctx.globalAlpha = appear * state.ring;
-      circle(
+      overlay.marker(
+        x,
+        y,
         7 + 39 * (1 - (1 - state.landed / 0.5) ** 3),
-        "transparent",
-        gold,
-        3.8,
+        appear * state.ring,
+        appear,
+        true,
       );
     }
-    ctx.globalAlpha = appear;
-    ctx.shadowColor = "#051326a6";
-    ctx.shadowBlur = 5 * m;
-    ctx.shadowOffsetY = 2 * m;
-    circle(radius, gold, ink, 1.7);
-    const extent = landed && state.ring > 0 ? 50 : radius + 16;
-    cover(x, y, 2 * extent, 2 * extent, 0);
-    ctx.restore();
+    overlay.marker(x, y, radius, appear, appear);
     const alpha = appear * (active || orbit ? 1 : ending);
     if (alpha > 0) labels.push({ s, x, y, alpha, appear, radius });
   }
   // Draw labels last so another dot can never paint over a name.
   for (const { s, x, y, alpha, appear, radius } of labels) {
-    const pill = labelPill(ctx, flags, o.theme, s.name, s.cc, 23 - 5 * ending);
+    const pill = labelPill(
+      overlay,
+      flags,
+      o.theme,
+      s.name,
+      s.cc,
+      23,
+      285,
+      (23 - 5 * ending) / 23,
+    );
     const location = aboveDot(
       x,
       y,
@@ -331,11 +373,12 @@ export function story(
       w - x - pill.width / 2,
       location.y - pill.height / 2,
     );
-    ctx.save();
-    ctx.globalAlpha = alpha * ease((edge - 5) / 20);
-    pill.paint(x, location.y, 0.85 + 0.15 * appear);
-    cover(x, location.y, pill.width, pill.height);
-    ctx.restore();
+    pill.paint(
+      x,
+      location.y,
+      alpha * ease((edge - 5) / 20),
+      0.85 + 0.15 * appear,
+    );
     occupied.push([x, location.y, pill.width, pill.height]);
   }
   if (!orbit && overview > 3) {
@@ -346,95 +389,99 @@ export function story(
     const y =
       (wide ? (h - height) / 2 : h - height - (tall ? 86 : 20)) +
       24 * (1 - show);
-    ctx.save();
-    ctx.globalAlpha = show;
-    box(x, y, width, height, 28);
-    // Once the card has settled only its counter animates. Keep checking
-    // the counter and any tiles crossed by markers behind the card.
-    const card =
-      show === 1
-        ? JSON.stringify([
-            title,
-            film.countries,
-            film.legs.length,
-            film.destinations.length,
-          ])
-        : undefined;
-    cover(x + width / 2, y + height / 2, width, height, 42, card);
-    if (card)
-      cover(
-        x + width / 2,
-        y + titleHeight + (roomy ? 59 : 36),
-        width,
-        roomy ? 80 : 64,
-        0,
-      );
-    ctx.translate(x + width / 2, y);
-    if (title) {
-      ctx.fillStyle = ink;
-      font(roomy ? 31 : 24);
-      ctx.fillText(title, 0, roomy ? 43 : 30, width - 48);
-      ctx.translate(0, titleHeight);
-    }
-    const total = film.total(o.miles);
-    const count = ease((overview - 3.52) / 1.86);
-    font(roomy ? 54 : 42);
-    ctx.fillStyle = "#ffca70";
-    ctx.fillText(
-      formatUnits(total * count, o.miles),
-      0,
-      roomy ? 59 : 36,
-      width - 32,
+    const cx = x + width / 2,
+      cy = y + height / 2;
+    overlay.paint(
+      "box:" + width + ":" + height,
+      cx,
+      cy,
+      width + 84,
+      height + 84,
+      show,
+      (ctx) => {
+        box(ctx, -width / 2, -height / 2, width, height, 28);
+      },
     );
     const names = film.countries;
-    const columns = Math.max(
-      1,
-      Math.min(
-        names.length,
-        Math.max(
-          wide ? 7 : 12,
-          Math.ceil(Math.sqrt(names.length * (wide ? 3 : 7))),
+    const key = JSON.stringify([
+      "stats",
+      wide,
+      tall,
+      title,
+      names,
+      film.legs.length,
+      film.destinations.length,
+    ]);
+    overlay.paint(key, cx, cy, width + 32, height + 32, show, (ctx) => {
+      ctx.translate(0, -height / 2);
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      if (title) {
+        ctx.fillStyle = "#fff";
+        ctx.font = font(roomy ? 31 : 24);
+        ctx.fillText(title, 0, roomy ? 43 : 30, width - 48);
+        ctx.translate(0, titleHeight);
+      }
+      const columns = Math.max(
+        1,
+        Math.min(
+          names.length,
+          Math.max(
+            wide ? 7 : 12,
+            Math.ceil(Math.sqrt(names.length * (wide ? 3 : 7))),
+          ),
         ),
-      ),
-    );
-    const rows = Math.max(1, Math.ceil(names.length / columns));
-    const size = Math.min(
-      roomy ? 54 : 40,
-      (width - 44) / columns,
-      (roomy ? 105 : 50) / rows,
-    );
-    names.forEach((cc, i) => {
-      const row = Math.floor(i / columns),
-        n = Math.min(columns, names.length - row * columns);
-      flag(
-        cc,
-        ((i % columns) - n / 2 + 0.065) * size,
-        (roomy ? 182 : 106) + (row - rows / 2 + 0.12) * size * 0.85,
-        size * 0.87,
+      );
+      const rows = Math.max(1, Math.ceil(names.length / columns));
+      const size = Math.min(
+        roomy ? 54 : 40,
+        (width - 44) / columns,
+        (roomy ? 105 : 50) / rows,
+      );
+      names.forEach((cc, i) => {
+        const row = Math.floor(i / columns),
+          n = Math.min(columns, names.length - row * columns);
+        drawFlag(
+          ctx,
+          flags,
+          cc,
+          ((i % columns) - n / 2 + 0.065) * size,
+          (roomy ? 182 : 106) + (row - rows / 2 + 0.12) * size * 0.85,
+          size * 0.87,
+        );
+      });
+      ctx.fillStyle = "#fff";
+      ctx.font = font(roomy ? 25 : 20);
+      ctx.fillText(
+        names.length + (names.length === 1 ? " country" : " countries"),
+        0,
+        roomy ? 117 : 73,
+      );
+      ctx.fillStyle = "#daebf9";
+      ctx.font = font(tall ? 25 : wide ? 21 : 20, 700);
+      const bodyHeight = height - titleHeight;
+      ctx.fillRect(-width * 0.39, bodyHeight - 66, width * 0.78, 0.7);
+      ctx.fillText(
+        film.legs.length +
+          (film.legs.length === 1 ? " leg" : " legs") +
+          "     ·     " +
+          film.destinations.length +
+          (film.destinations.length === 1 ? " destination" : " destinations"),
+        0,
+        bodyHeight - 32,
       );
     });
-    ctx.fillStyle = ink;
-    font(roomy ? 25 : 20);
-    ctx.fillText(
-      names.length + (names.length === 1 ? " country" : " countries"),
-      0,
-      roomy ? 117 : 73,
+    const count = ease((overview - 3.52) / 1.86);
+    const text = formatUnits(film.total(o.miles) * count, o.miles);
+    counter(
+      text,
+      cx,
+      y + titleHeight + (roomy ? 59 : 36),
+      show,
+      roomy ? 54 : 42,
+      "#ffca70",
+      width - 32,
     );
-    ctx.fillStyle = "#daebf9";
-    font(tall ? 25 : wide ? 21 : 20, 700);
-    const bodyHeight = height - titleHeight;
-    ctx.fillRect(-width * 0.39, bodyHeight - 66, width * 0.78, 0.7);
-    ctx.fillText(
-      film.legs.length +
-        (film.legs.length === 1 ? " leg" : " legs") +
-        "     ·     " +
-        film.destinations.length +
-        (film.destinations.length === 1 ? " destination" : " destinations"),
-      0,
-      bodyHeight - 32,
-    );
-    ctx.restore();
   }
-  ctx.restore();
   return occupied.map(([x, y, width, height]) => [x * m, y * m, width, height]);
 }

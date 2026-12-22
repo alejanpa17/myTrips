@@ -130,26 +130,8 @@ export async function createStudio(
   composite.frustumCulled = false;
   composite.renderOrder = -5;
   scene.add(composite);
-  const ink = document.createElement("canvas"),
-    // Keep the atlas and text on the same raster path for seeks and sequential exports.
-    ctx = ink.getContext("2d", { willReadFrequently: true })!;
   perf?.setup(renderer.getContext() as WebGL2RenderingContext);
-  const overlay = createOverlay(ctx);
-  const hud = new T.Mesh(
-    back.geometry,
-    new T.ShaderMaterial({
-      vertexShader: quad,
-      fragmentShader:
-        "uniform sampler2D ink; varying vec2 uv0; void main(){gl_FragColor=texture2D(ink,uv0);}",
-      uniforms: { ink: { value: overlay.texture } },
-      transparent: true,
-      depthTest: false,
-      depthWrite: false,
-    }),
-  );
-  hud.frustumCulled = false;
-  hud.renderOrder = 100;
-  scene.add(hud);
+  const overlay = createOverlay(scene);
   const shadow = new T.Mesh(
     new T.PlaneGeometry(),
     new T.ShaderMaterial({
@@ -192,13 +174,17 @@ export async function createStudio(
     });
   }
   function resize(w: number, h: number) {
-    if (ink.width === w && ink.height === h && canvas.width === w) return;
+    if (
+      target.width === w &&
+      target.height === h &&
+      canvas.width === w &&
+      canvas.height === h
+    )
+      return;
     renderer.setSize(w, h, false);
     target.setSize(w, h);
     effects.texel.value.set(1 / w, 1 / h);
-    ink.width = w;
-    ink.height = h;
-    overlay.resize();
+    overlay.resize(w, h);
     camera.aspect = w / h;
   }
   let lineIndex = 0;
@@ -315,7 +301,7 @@ export async function createStudio(
     const projectOptions = o;
     if (state.leg?.b.vehicle) o = { ...o, ...state.leg.b.vehicle };
     const { leg, normal, i, progress, finale: overview } = state;
-    const { width: w, height: h } = ink,
+    const { width: w, height: h } = canvas,
       short = Math.min(w, h);
     const spec = vehicles[leg?.b.mode ?? "plane"],
       theme = o.theme;
@@ -664,12 +650,17 @@ export async function createStudio(
     for (let j = lineIndex; j < lines.length; j++) lines[j].visible = false;
     perf?.end("lines");
     perf?.start("night lights");
-    ctx.clearRect(0, 0, w, h);
+    const lightCount = theme.lights ? Math.min(cities.length, 9000) : 0;
+    overlay.begin(
+      theme.route,
+      film.stops.length,
+      lightCount,
+      perf?.fullOverlay,
+    );
     const m = short / 720;
-    if (theme.lights) {
-      ctx.save();
-      ctx.globalCompositeOperation = "lighter";
-      for (const city of cities.slice(0, 9000)) {
+    if (lightCount) {
+      for (let i = 0; i < lightCount; i++) {
+        const city = cities[i];
         const p = unit(city);
         if (p.dot(camera.position) <= 1) continue;
         if (metrics) metrics.projected++;
@@ -677,21 +668,18 @@ export async function createStudio(
         if (Math.abs(q.x) > 1 || Math.abs(q.y) > 1) continue;
         const x = ((q.x + 1) * w) / 2,
           y = ((1 - q.y) * h) / 2;
-        const radius = m * clamp(2 + 1 / distance, 2, 12);
-        const glow = ctx.createRadialGradient(x, y, 0, x, y, radius);
-        glow.addColorStop(0, "#ffecb3");
-        glow.addColorStop(0.26, "#ffb74c77");
-        glow.addColorStop(1, "#ffb74c00");
-        ctx.globalAlpha = theme.lights;
-        ctx.fillStyle = glow;
-        ctx.fillRect(x - radius, y - radius, 2 * radius, 2 * radius);
+        overlay.light(
+          x / m,
+          y / m,
+          clamp(2 + 1 / distance, 2, 12),
+          theme.lights,
+        );
       }
-      ctx.restore();
     }
     perf?.end("night lights");
     perf?.start("story()");
     const occupied = story(
-      ctx,
+      overlay,
       film,
       state,
       o,
@@ -708,7 +696,6 @@ export async function createStudio(
         o.reveal,
         o.altitude,
       ),
-      overlay.mark,
     );
     perf?.end("story()");
     perf?.start("label layout");
@@ -720,14 +707,12 @@ export async function createStudio(
       const x = ((q.x + 1) * w) / 2,
         y = ((1 - q.y) * h) / 2;
       if (x < 0 || x > w || y < 0 || y > h) return;
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.scale(m, m);
+
       const fade = ease(Math.min(x, w - x, y, h - y) / (25 * m));
       const name = nation ? stop.name.toUpperCase() : stop.name;
       if (metrics && !nation) metrics.labels++;
       const pill = labelPill(
-        ctx,
+        overlay,
         flags,
         theme,
         name,
@@ -745,16 +730,8 @@ export async function createStudio(
         )
       ) {
         occupied.push([x, y, pill.width, pill.height]);
-        ctx.globalAlpha = fade * 0.9;
-        pill.paint(0, 0);
-        overlay.mark(
-          x - (pill.width / 2 + 12) * m,
-          y - (pill.height / 2 + 12) * m,
-          (pill.width + 24) * m,
-          (pill.height + 24) * m,
-        );
+        pill.paint(x / m, y / m, fade * 0.9);
       }
-      ctx.restore();
     }
     if (o.nations && !overview)
       for (const s of atlas.nations)
@@ -764,9 +741,6 @@ export async function createStudio(
         if (!film.stops.some((p) => p.name === s.name && p.cc === s.cc))
           label(s, false);
     perf?.end("label layout");
-    perf?.start("overlay diff");
-    const full = overlay.prepare(!!theme.lights || !!perf?.fullOverlay);
-    perf?.end("overlay diff");
     perf?.passes();
     renderer.setRenderTarget(target);
     perf?.start("terrain pass");
@@ -776,10 +750,10 @@ export async function createStudio(
     renderer.setRenderTarget(null);
     perf?.start("scene pass");
     perf?.start("overlay upload");
-    const pixels = overlay.upload(renderer, full);
+    overlay.upload(renderer, metrics);
     perf?.end("overlay upload");
-    if (metrics) metrics.overlayPixels = pixels;
     renderer.render(scene, camera);
+    overlay.finish();
     perf?.end("scene pass");
     perf?.count(renderer.info);
     perf?.done();

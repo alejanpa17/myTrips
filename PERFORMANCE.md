@@ -1,8 +1,16 @@
 # Travel Wrapped playback performance
 
+## GPU overlays · 22 December 2026
+
+Preview and export calculate positions, collisions, animation progress and opacity on every frame. [The overlay renderer](src/overlay.ts) draws labels and flags into small textures on first use. Three.js moves, scales and fades them as the camera moves. The overview panel, its text and flags, and the distance digits are cached separately. Two instanced draws handle stop markers and rings, and night lights.
+
+The cache retains up to 8,388,608 pixels after each frame, about 32 MiB of RGBA texture data plus the canvas backing stores. A resize clears the cache. Content and style changes select new textures. On a dense frame the renderer can exceed the budget temporarily, then releases the least recently used textures.
+
+Open `?perf=1` for the default renderer. Each frame reports texture reuses in `overlayHits`, new uploads in `overlayUploads`, their combined area in `overlayPixels`, and time in `overlay upload`. This timing includes buffer preparation and texture initialization. The normal renderer no longer reads back overlay pixels. The diagnostic `?perf=1&fullOverlay=1` draws a full canvas for visual comparisons. See the [4K60 export measurements](EXPORT_PERFORMANCE.md#gpu-overlays--22-december-2026).
+
 ## Partial overlay uploads · 22 December 2026
 
-The preview and exporter draw the overlay at output resolution. The app checks 128 × 128 pixel tiles around labels, markers, effects and the summary card, including their previous positions. Only tiles with changed pixels are uploaded. Settled card tiles skip the comparison until their contents change or another graphic overlaps them. A resize, night lights or dense coverage triggers a full upload. The first sparse frame after a dense frame also refreshes the whole texture.
+The previous renderer checked 128 × 128 pixel tiles around labels, markers, effects and the summary card, including their previous positions. It uploaded changed tiles and skipped comparisons for settled card tiles until their contents changed or another graphic overlapped them. A resize, night lights or dense coverage triggered a full upload.
 
 One paired 3840 × 2160, 60 fps export on the Intel Iris Xe laptop used the same silent Madrid → Munich → Bangkok → Munich flight and the 8,320-vertex grid. The full-upload build ran first. Both MP4 files decoded to 364 frames over 6.067 seconds. FFprobe reported identical H.264 packet checksums, timestamps and durations for all 364 packets.
 
@@ -17,7 +25,7 @@ One paired 3840 × 2160, 60 fps export on the Intel Iris Xe laptop used the same
 
 This run transferred 93.4% fewer overlay pixels and saved 10.79 seconds (10.0%) overall. Drawing and encoding overlap. Faster drawing left more time waiting for the encoder queue to drain. Timings depend on the machine, theme and route.
 
-For comparison, open `?perf=1&fullOverlay=1` to force full uploads, or `?perf=1` for the default behavior. Frame rows record `overlayPixels`, `overlay diff` and `overlay upload`. The diff includes canvas pixel reads. Upload timing covers the Three.js texture calls within the scene pass.
+The historical `overlay diff` timing includes canvas pixel reads.
 
 ## Shared terrain grid · 22 December 2026
 

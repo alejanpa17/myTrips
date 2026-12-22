@@ -1,5 +1,22 @@
 # Travel Wrapped video export analysis
 
+## GPU overlays · 22 December 2026
+
+The [cached GPU renderer](PERFORMANCE.md#gpu-overlays--22-december-2026) cut average export time by **6.5%** across two pairs of full exports. Both builds used CanvasSource, Fast anti-aliasing, Cinematic Atlas, 16:9 and the same silent Madrid → Munich → Bangkok → Munich route. Chromium 161 ran on the Intel i7-1165G7 / Iris Xe laptop. The tiled build ran first in pair one and second in pair two. Machine performance varied between sessions, so the comparisons use fresh baselines.
+
+| 364 frames at 3840 × 2160, 60 fps | Tiled canvas | GPU overlays |
+|---|---:|---:|
+| Download click to start of download, pair one | 23.07 s | 21.66 s |
+| Download click to start of download, pair two | 26.40 s | 24.59 s |
+| Mean time in draw calls, including waits | 11.37 s | 2.34 s |
+| Mean time comparing overlay pixels | 8.61 s | 0 s |
+| Mean time in CanvasSource.add | 12.03 s | 19.31 s |
+| Overlay pixels uploaded per export | 200,232,960 | 5,334,440 |
+
+Each GPU run uploaded 35 textures and reused them 3,135 times. Of the 364 frames, 343 required no texture uploads for the overlay. Drawing and encoding overlap. The longer wait inside CanvasSource includes capture, submission and waiting for earlier work to finish.
+
+All four H.264 files decoded to 364 frames over 6.067 seconds. For the first pair, mean decoded SSIM was 0.9945 and the minimum was 0.9899. Texture filtering, grouped fades, marker shadows and overlapping night lights can change individual pixels. This route used the daytime theme.
+
 ## CanvasSource · 22 December 2026
 
 The [exporter](src/export.ts) now awaits Mediabunny `CanvasSource.add(n / fps, 1 / fps)` after drawing each frame. CanvasSource manages frame lifetimes, WebCodecs backpressure and packet writes. The app still selects the H.264 profile, target bitrate, quality mode and two-second keyframe interval. It cancels unfinished output when rendering stops or fails. The optional AAC track closes after receiving the soundtrack.
@@ -16,7 +33,7 @@ On the Iris Xe laptop, three trials each of a 48-frame 4K60 Fast-mode flight seg
 
 Both files decoded to 364 frames over 6.067 s. Timestamps, durations and keyframe positions matched. Of the 364 H.264 packets, 242 had identical payloads. Mean decoded SSIM was 0.9976 and the minimum was 0.9910. This pair showed no overall speedup. The change simplifies the export loop while keeping the same timing and format.
 
-**Implementation update, 22 December 2026.** The app now uses the [8,320-vertex mesh](PERFORMANCE.md#shared-terrain-grid--22-december-2026) and [partial overlay uploads](PERFORMANCE.md#partial-overlay-uploads--22-december-2026) for previews and exports. The study below describes the earlier renderer and its experimental options.
+The CanvasSource comparison above used the [8,320-vertex mesh](PERFORMANCE.md#shared-terrain-grid--22-december-2026) and [partial overlay uploads](PERFORMANCE.md#partial-overlay-uploads--22-december-2026). The study below describes earlier renderers and experimental options.
 
 ## 4K60 encoder investigation · 22 December 2026
 

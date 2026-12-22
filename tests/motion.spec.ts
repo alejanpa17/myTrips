@@ -69,7 +69,9 @@ test("the closing card has a custom title and a zero outro removes it from the M
 test("the Motion and Style panels control the timeline and the labels on the map", async ({
   page,
 }) => {
-  await ready(page);
+  // Capture layout coordinates from the full canvas, then sample the GPU marker.
+  await page.goto("./?perf=1&fullOverlay=1");
+  await expect(page.getByLabel("Play", { exact: true })).toBeEnabled();
   await replaceTrip(page, "MAD > MUC > BKK > MUC");
   const seek = page.getByLabel("Timeline");
   const duration = async () => Number(await seek.getAttribute("max"));
@@ -154,6 +156,32 @@ test("the Motion and Style panels control the timeline and the labels on the map
         c.type === "roundRect" && Math.abs(c.x - dot.x) < 1 && c.y >= dot.y,
     ),
   ).toEqual([]);
+  await page.evaluate(() => {
+    (
+      window as unknown as { __twPerf: { fullOverlay: boolean } }
+    ).__twPerf.fullOverlay = false;
+  });
+  await seek.fill("1.2");
+  await seek.fill("1.4");
+  await expect
+    .poll(() =>
+      page.evaluate(({ x, y }) => {
+        const canvas = document.querySelector("canvas")!;
+        const gl = canvas.getContext("webgl2")!;
+        const pixel = new Uint8Array(4);
+        gl.readPixels(
+          Math.floor(x),
+          canvas.height - 1 - Math.floor(y),
+          1,
+          1,
+          gl.RGBA,
+          gl.UNSIGNED_BYTE,
+          pixel,
+        );
+        return Array.from(pixel);
+      }, dot),
+    )
+    .toEqual([0xe6, 0x52, 0x24, 255]);
 
   await page.getByText("Motion", { exact: true }).click();
   const slider = (name: string) => page.getByRole("slider", { name });

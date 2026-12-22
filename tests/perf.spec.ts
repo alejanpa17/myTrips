@@ -1,56 +1,112 @@
 import { test, expect } from "@playwright/test";
 import { ready, replaceTrip } from "./helpers";
 
-test("partial overlay uploads match full frames across jumps, fades and the closing card", async ({
-  page,
-}) => {
-  await page.goto("./?perf=1");
-  await expect(page.getByLabel("Play", { exact: true })).toBeEnabled();
-  await replaceTrip(page, "MAD > MUC > BKK > MUC");
-  await page.getByText("Style", { exact: true }).click();
-  await page.getByLabel("City labels").check();
-  await page.getByLabel("Country labels").check();
-  const seek = page.getByLabel("Timeline", { exact: true });
-  const times = [0.2, 0.6, 1.1, 2.4, 3.1, 4.4, 4.8, 5.1, 5.3, 6, 0.4, 2.1];
-  const full = await page.locator("canvas").evaluate((el) => {
-    const canvas = el as HTMLCanvasElement;
-    return canvas.width * canvas.height;
-  });
-  const read = () =>
-    page.evaluate(() => {
-      const api = (
-        window as unknown as {
-          __twPerf: { history: Record<string, number>[] };
-        }
-      ).__twPerf;
-      return api.history.at(-1)!;
+for (const theme of ["Cinematic Atlas", "Dark Cinematic"]) {
+  test(`cached GPU overlays match the canvas reference across seeks and fades in ${theme}`, async ({
+    page,
+  }) => {
+    await page.goto("./?perf=1");
+    await expect(page.getByLabel("Play", { exact: true })).toBeEnabled();
+    await replaceTrip(page, "MAD > MUC > BKK > MUC");
+    await page.getByText("Style", { exact: true }).click();
+    await page.getByRole("button", { name: theme, exact: true }).click();
+    await page.getByLabel("City labels").check();
+    await page.getByLabel("Country labels").check();
+    const seek = page.getByLabel("Timeline", { exact: true });
+    const times =
+      theme === "Dark Cinematic"
+        ? [0.2, 1.4, 2.4, 5.3]
+        : [0.2, 0.6, 1.1, 1.4, 2.4, 3.1, 4.4, 4.8, 5.1, 5.3, 6, 0.4, 2.1];
+    const full = await page.locator("canvas").evaluate((el) => {
+      const canvas = el as HTMLCanvasElement;
+      return canvas.width * canvas.height;
     });
-  const frames = new Map<number, string>();
-  let partial = 0;
-  for (const reference of [false, true]) {
-    await page.evaluate((enabled) => {
-      (
-        window as unknown as { __twPerf: { fullOverlay: boolean } }
-      ).__twPerf.fullOverlay = enabled;
-    }, reference);
-    for (const t of times) {
-      await seek.fill(String(t));
-      await expect.poll(async () => (await read()).time).toBe(t);
-      const { overlayPixels } = await read();
-      const pixels = await page
-        .locator("canvas")
-        .evaluate((el) => (el as HTMLCanvasElement).toDataURL());
-      if (reference) {
-        expect(overlayPixels).toBe(full);
-        expect(pixels === frames.get(t), `pixels at ${t}s`).toBe(true);
-      } else {
-        if (overlayPixels > 0 && overlayPixels < full) partial++;
-        frames.set(t, pixels);
+    const read = () =>
+      page.evaluate(() => {
+        const api = (
+          window as unknown as {
+            __twPerf: { history: Record<string, number>[] };
+          }
+        ).__twPerf;
+        return api.history.at(-1)!;
+      });
+    await page.evaluate(() => {
+      const frames = new Map<number, Uint8Array>();
+      let reads = 0;
+      const proto = CanvasRenderingContext2D.prototype;
+      const original = proto.getImageData;
+      proto.getImageData = function (...args) {
+        reads++;
+        return original.apply(this, args);
+      };
+      Object.assign(window, {
+        compareFrame(t: number) {
+          const canvas = document.querySelector("canvas")!;
+          const gl = canvas.getContext("webgl2")!;
+          const { width, height } = canvas;
+          const data = new Uint8Array(width * height * 4);
+          gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, data);
+          const prev = frames.get(t);
+          if (!prev) frames.set(t, data);
+          let diff = 0,
+            large = 0;
+          if (prev)
+            for (let i = 0; i < data.length; i += 4) {
+              let peak = 0;
+              for (let c = i; c < i + 3; c++) {
+                const d = Math.abs(data[c] - prev[c]);
+                diff += d;
+                peak = Math.max(peak, d);
+              }
+              if (peak > 64) large++;
+            }
+          return {
+            reads,
+            mean: diff / (width * height * 3),
+            large: large / (width * height),
+          };
+        },
+      });
+    });
+    for (const pass of ["cold", "warm", "reference"]) {
+      await page.evaluate((enabled) => {
+        (
+          window as unknown as { __twPerf: { fullOverlay: boolean } }
+        ).__twPerf.fullOverlay = enabled;
+      }, pass === "reference");
+      for (const t of times) {
+        await seek.fill(String(t));
+        await expect.poll(async () => (await read()).time).toBe(t);
+        const { overlayPixels, overlayUploads, overlayHits } = await read();
+        const frame = await page.evaluate(
+          (time) =>
+            (
+              window as unknown as {
+                compareFrame(t: number): {
+                  reads: number;
+                  mean: number;
+                  large: number;
+                };
+              }
+            ).compareFrame(time),
+          t,
+        );
+        expect(frame.reads).toBe(0);
+        if (pass === "reference") {
+          expect(overlayPixels).toBe(full);
+          // Filtering, antialiasing and group opacity change some edge pixels.
+          expect(frame.mean, `mean RGB difference at ${t}s`).toBeLessThan(1.5);
+          expect(frame.large, `large differences at ${t}s`).toBeLessThan(0.005);
+        } else if (pass === "warm") {
+          expect(frame.mean, `repeat seek at ${t}s`).toBe(0);
+          expect(overlayHits).toBeGreaterThan(0);
+          expect(overlayPixels).toBe(0);
+          expect(overlayUploads).toBe(0);
+        }
       }
     }
-  }
-  expect(partial).toBeGreaterThan(4);
-});
+  });
+}
 
 test("playback, pause and seeking share one terrain grid at every preview resolution", async ({
   page,
