@@ -68,11 +68,19 @@ The [editor run](https://github.com/alejanpa17/myTrips/actions/runs/51188028840)
 
 ### 5.2 · Studio
 
-- [x] `refactor: separate studio rendering and reuse route buffers` passed formatting, lint, type checking, 50 unit tests, the production build and 27 browser tests (3.5 minutes). All 1,823 video packets matched.
+- [x] [`8a0d4a3`](https://github.com/alejanpa17/myTrips/commit/8a0d4a3f08d19025901fce650484227b4bdf19f7) · `refactor: separate studio rendering and reuse route buffers` passed formatting, lint, type checking, 50 unit tests, the production build and 27 browser tests (3.5 minutes). All 1,823 video packets matched.
 
 `createStudio` now coordinates seven [render modules](/docs/architecture.md#studio-resources) in 65 lines. The public methods and their call order are unchanged. The modules reuse the camera pose, geographic coordinates, route points and line buffers. Buffer growth and first-use caches still allocate. The existing timeline, story and Three.js internals also create temporary objects. No zero-allocation claim is made for the whole application.
 
 A separate comparison with the previous studio checked 120 nonsequential seeks across flight, recorded road, helicopter, contrails, orbit and overview views. Positions and line styles matched for all 125,584 visible segments.
+
+### 5.3 · Settings
+
+- [x] `refactor: split motion and style controls into settings groups` passed formatting, lint, type checking, 50 unit tests, the production build and 27 browser tests (3.4 minutes). All 1,823 video packets matched.
+
+`Look` now selects between [Motion](/src/ui/MotionSettings.tsx) and [Style](/src/ui/StyleSettings.tsx) in 13 lines. Each panel has six groups. Shared controls and option selectors live in [optionControls](/src/ui/optionControls.tsx).
+
+A Chromium comparison with the previous panels captured 61 snapshots across the six themes, edits and both reset buttons. Markup, control values and underlying project options matched at every checkpoint.
 
 See the [branch runs](https://github.com/alejanpa17/myTrips/actions/workflows/pages.yml?query=branch%3Arefactor%2Frepo-cleanup) for browser results and the deployment guard on each revision.
 
