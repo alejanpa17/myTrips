@@ -74,19 +74,32 @@ The [editor run](https://github.com/alejanpa17/myTrips/actions/runs/51188028840)
 
 A separate comparison with the previous studio checked 120 nonsequential seeks across flight, recorded road, helicopter, contrails, orbit and overview views. Positions and line styles matched for all 125,584 visible segments.
 
+The [studio run](https://github.com/alejanpa17/myTrips/actions/runs/51189370326) passed both jobs and skipped deployment.
+
 ### 5.3 · Settings
 
-- [x] `refactor: split motion and style controls into settings groups` passed formatting, lint, type checking, 50 unit tests, the production build and 27 browser tests (3.4 minutes). All 1,823 video packets matched.
+- [x] [`64ae86e`](https://github.com/alejanpa17/myTrips/commit/64ae86e202374490aaa1ce94c0f6aea43b3b0f83) · `refactor: split motion and style controls into settings groups` passed formatting, lint, type checking, 50 unit tests, the production build and 27 browser tests (3.4 minutes). All 1,823 video packets matched.
 
 `Look` now selects between [Motion](/src/ui/MotionSettings.tsx) and [Style](/src/ui/StyleSettings.tsx) in 13 lines. Each panel has six groups. Shared controls and option selectors live in [optionControls](/src/ui/optionControls.tsx).
 
 A Chromium comparison with the previous panels captured 61 snapshots across the six themes, edits and both reset buttons. Markup, control values and underlying project options matched at every checkpoint.
 
+The [settings run](https://github.com/alejanpa17/myTrips/actions/runs/51190380414) passed both jobs and skipped deployment.
+
+### 5.4 · Story and timeline
+
+- [x] `refactor: separate timeline phases and story drawing` passed formatting, lint, type checking, 50 unit tests, the production build and 27 browser tests (3.4 minutes). All 1,823 video packets matched.
+
+The [phase samplers](/docs/architecture.md#story-phases) live in the timeline, which already determined the phase for both preview and export. The 60-line `story` function now coordinates drawing helpers inside a 206-line factory. The overview layout updates when the screen or title changes.
+
+Compared with Step 4, all frame fields matched at 28,538 timestamps across 180 film configurations. Checks included exact boundaries and adjacent timestamps, zero-length intros and outros, repeated stops, roads and 24, 30 and 60 fps. A recording canvas stub captured identical bounds and 160,616 drawing commands over 1,440 checkpoints spanning four aspect ratios.
+
+The only function over 250 lines in the application source is the existing 317-line [gazetteer lookup](/src/search/gazetteer.ts). Its indexing and ranking functions share worker-local search data. Changing that search implementation falls outside the four requested splits.
+
 See the [branch runs](https://github.com/alejanpa17/myTrips/actions/workflows/pages.yml?query=branch%3Arefactor%2Frepo-cleanup) for browser results and the deployment guard on each revision.
 
 ## Remaining steps
 
-- [ ] 5. Component and renderer splits with export parity checks
 - [ ] 6. Unit test gaps and coverage
 - [ ] 7. Error recovery and data validation
 - [ ] 8. Bundle size and offline loading

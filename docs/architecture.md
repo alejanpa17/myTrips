@@ -35,6 +35,19 @@ Cross-folder imports use `@/` for [src](/src). Imports within a folder stay rela
 5. **Overlay.** The [overlay renderer](/src/render/overlay.ts) caches reusable artwork such as flags and text. Placement, scale and opacity still follow the sampled frame. The studio uploads new textures before the final scene pass.
 6. **Export.** Opening the dialog starts the [H.264 capability check](/src/export/export.ts). Download waits for fonts and the selected configuration. The studio uses a second WebGL renderer on an OffscreenCanvas when available and falls back to the hidden preview canvas. Mediabunny takes the rendered canvas through `CanvasSource`, optionally adds [synthesized audio](/src/export/audio.ts) as AAC and finalizes an in-memory MP4. Cancellation stops the loop and releases unfinished output.
 
+## Story phases
+
+The [timeline](/src/story/timeline.ts) owns the phase boundaries. Its `frame(time)` function clamps the requested time and dispatches to one of four samplers. A route without legs stays idle.
+
+| Sampler           | State at the requested time                                                       |
+| ----------------- | --------------------------------------------------------------------------------- |
+| `introPhase`      | Opening view before the first takeoff                                             |
+| `legPhase`        | Travel along the active leg, including vehicle opacity, scale and departure pulse |
+| `transitionPhase` | Gap before the next departure, with the previous leg as the arrival               |
+| `overviewPhase`   | Final arrival and recap, with a separate clock scaled to the chosen outro length  |
+
+Each sampler uses the same calculation for position, arrival effects and highlights. A landing can remain visible during the next leg. The [story layer](/src/story/story.ts) uses this sampled state to reserve space, place the distance counter, draw markers before their labels and paint the overview. It reuses the card layout while the title and dimensions stay the same.
+
 ## Studio resources
 
 [The studio](/src/render/studio.ts) keeps one prepared scene for preview and export. Each draw updates the view, vehicles, routes and labels in order before submitting both passes. The modules share these resources for the lifetime of a studio.
@@ -42,7 +55,7 @@ Cross-folder imports use `@/` for [src](/src). Imports within a folder stay rela
 | Module                                       | Responsibility                                                                                                                                         |
 | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | [Globe](/src/render/globe.ts)                | Load the map, terrain, atlas and flags. Prepare route-specific imagery and elevation data, sample surface heights and pick map coordinates.            |
-| [Pipeline](/src/render/pipeline.ts)          | Own the cameras and renderers, resize the terrain target and overlay, apply post-processing and release WebGL contexts on abort.                       |
+| [Pipeline](/src/render/pipeline.ts)          | Own the camera and renderers, resize the terrain target and overlay, apply post-processing and release WebGL contexts on abort.                        |
 | [Scene view](/src/render/sceneView.ts)       | Apply the sampled camera pose, sun and highlights. Return the vehicle location, scale and view basis for this draw.                                    |
 | [Route sampler](/src/render/routeSampler.ts) | Apply elevation and flight height along a leg. Immediate height queries share a scratch vector. Callers retaining a point supply a destination vector. |
 | [Vehicle layer](/src/render/vehicleLayer.ts) | Load models and update incoming and outgoing vehicles, depth masks, shadows and animation.                                                             |

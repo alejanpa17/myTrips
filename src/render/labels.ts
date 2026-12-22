@@ -1,7 +1,7 @@
 import { perf } from "@/perf/perf";
 import { Vector3 as V } from "three";
 import { unitInto, clamp, ease, type Film } from "@/story/timeline";
-import { story, labelPill } from "@/story/story";
+import { createStory, labelPill } from "@/story/story";
 import { revealAmount } from "./camera";
 import type { Options } from "@/state/config";
 import type { Frame, Pose } from "./sceneView";
@@ -21,6 +21,7 @@ export function createLabels(
   { surface }: RouteSampler,
 ) {
   const normal = new V();
+  const story = createStory(overlay, camera, surface, flags);
   return function drawLabels(
     film: Film,
     state: Frame,
@@ -63,13 +64,9 @@ export function createLabels(
     perf?.end("night lights");
     perf?.start("story()");
     const occupied = story(
-      overlay,
       film,
       state,
       o,
-      camera,
-      surface,
-      flags,
       orbit,
       revealAmount(
         film,

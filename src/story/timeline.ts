@@ -247,6 +247,33 @@ export function timeline(
       }
     }
   }
+  // Every phase samples an absolute time. Only the overview stretches the
+  // closing choreography. Landing effects keep running in real seconds.
+  function introPhase(time: number) {
+    return sampleFrame(time, 0, "opening");
+  }
+  function transitionPhase(time: number, i: number) {
+    return sampleFrame(time, i, "transition", legs[i - 1]);
+  }
+  function legPhase(time: number, i: number) {
+    const leg = legs[i];
+    const result = sampleFrame(time, i, "travel", legs[i - 1]);
+    const moving = time - leg.takeoff;
+    const opacity = ease(
+      moving / (leg.b.vehicle?.vehicleFade ?? motion.vehicleFade),
+    );
+    result.opacity = opacity;
+    result.scale = opacity > 0 ? 0.85 + 0.15 * opacity : 0;
+    result.pulse = Math.sin(Math.PI * clamp(moving / 0.42)) ** 2;
+    return result;
+  }
+  function overviewPhase(time: number, i: number) {
+    const result = sampleFrame(time, i, "overview", legs[i]);
+    result.overview = Math.max(0, time - closing);
+    result.finale =
+      motion.outro > 0 ? (result.overview * 7.5) / motion.outro : 0;
+    return result;
+  }
   function frame(time: number) {
     time = clamp(time, 0, endTime);
     const i = Math.max(
@@ -254,6 +281,19 @@ export function timeline(
         legs.findLastIndex((l) => l.start <= time),
       ),
       leg = legs[i];
+    if (!leg) return sampleFrame(time, i, "idle");
+    if (time >= closing) return overviewPhase(time, i);
+    if (time >= leg.takeoff) return legPhase(time, i);
+    return i ? transitionPhase(time, i) : introPhase(time);
+  }
+
+  function sampleFrame(
+    time: number,
+    i: number,
+    phase: "idle" | "opening" | "transition" | "travel" | "overview",
+    arrival?: (typeof legs)[number],
+  ) {
+    const leg = legs[i];
     const elapsed = leg ? time - leg.start : 0;
     const u = leg ? clamp(elapsed / leg.seconds) : 0;
     const travel = leg ? clamp((time - leg.takeoff) / leg.travel) : 0;
@@ -262,24 +302,7 @@ export function timeline(
       leg?.route.at(progress) ?? unit(stops[0] ?? { lat: 30, lon: 5 });
     // Each touchdown starts the next chapter. Effects from the preceding
     // chapter keep their own clocks and never delay subsequent movement.
-    const arrival = leg && time >= closing ? leg : legs[i - 1];
     const landed = arrival ? time - arrival.landing : -1;
-    const overview = legs.length ? Math.max(0, time - closing) : 0;
-    const phase = !leg
-      ? "idle"
-      : time >= closing
-        ? "overview"
-        : time >= leg.takeoff
-          ? "travel"
-          : i
-            ? "transition"
-            : "opening";
-    const moving = leg ? time - leg.takeoff : -1;
-    const opacity =
-      phase === "travel"
-        ? ease(moving / (leg.b.vehicle?.vehicleFade ?? motion.vehicleFade))
-        : 0;
-    const scale = opacity > 0 ? 0.85 + 0.15 * opacity : 0;
     const outgoing = arrival && landed < 0.1 - 1e-9 ? arrival : undefined;
     const shrink = outgoing ? 1 - ease(landed / 0.1) : 0;
     const distanceAlpha =
@@ -289,8 +312,6 @@ export function timeline(
       motion.burst === "off" ? 0 : motion.burst === "strong" ? 1 : 0.5;
     const burst = force * ease(landed / 0.1) * (1 - ease((landed - 0.1) / 0.4));
     const ring = landed >= 0 ? force * (1 - clamp(landed / 0.5)) ** 2 : 0;
-    const pulse =
-      phase === "travel" ? Math.sin(Math.PI * clamp(moving / 0.42)) ** 2 : 0;
     // Never carry an earlier country over a return landing.
     const event = events.findLast(
       ([, start]) => start <= time && start >= (arrival?.landing ?? 0),
@@ -317,22 +338,21 @@ export function timeline(
       shrink,
       burst,
       ring,
-      pulse,
+      pulse: 0,
       normal,
       progress,
       travel,
       elapsed,
       landed,
       phase,
-      scale,
-      opacity,
+      scale: 0,
+      opacity: 0,
       distanceAlpha,
       count,
       highlight,
       intensity,
-      overview,
-      // Stretch the closing choreography with the outro, keeping landing effects in seconds.
-      finale: motion.outro > 0 ? (overview * 7.5) / motion.outro : 0,
+      overview: 0,
+      finale: 0,
       active,
       visited,
     };
