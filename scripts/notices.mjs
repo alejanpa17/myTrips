@@ -9,7 +9,14 @@ copyFileSync("CREDITS.md", "public/credits.txt");
 const modules = JSON.parse(readFileSync("package-lock.json", "utf8")).packages;
 const notices = [];
 for (const [dir, info] of Object.entries(modules)) {
-  if (!dir || info.dev || !existsSync(dir)) continue;
+  // Exclude local tooling workspaces and their links from runtime credits.
+  if (
+    !dir.startsWith("node_modules/") ||
+    info.link ||
+    info.dev ||
+    !existsSync(dir)
+  )
+    continue;
   const license = readdirSync(dir).find((n) => /^licen[sc]e(\.\w+)?$/i.test(n));
   notices.push(
     dir +

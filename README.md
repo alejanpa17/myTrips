@@ -93,6 +93,12 @@ React, TypeScript, Vite, Tailwind, Zustand and Lucide make up the editor. A [rep
 
 Preview and export take turns drawing the same prepared scene on the main thread. The first export creates a separate WebGL2 renderer on an OffscreenCanvas. It reuses that renderer on subsequent exports and shrinks its drawing buffer between runs. If offscreen WebGL2 is unavailable, the hidden preview canvas handles the export. Mediabunny CanvasSource captures the canvas at each frame index divided by the selected frame rate, manages WebCodecs H.264 encoding and waits for capacity before the next frame. The MP4 can include a Web Audio soundtrack encoded as AAC. Rendering speed changes the wait time. Browser codecs, rasterization, font coverage and different source data can change output across devices.
 
+## Formatting and linting
+
+Run `npm ci` at the repository root to install the app and lint tools from the same lockfile. Use `npm run format` to apply Prettier, `npm run format:check` to check formatting without writing files, and `npm run lint` for ESLint and React Hooks checks. CI runs both checks before the unit tests and treats lint warnings as failures.
+
+The app uses TypeScript 7. The [lint workspace](tools/lint/package.json) provides TypeScript 6 for [typescript-eslint's compiler API requirements](https://github.com/typescript-eslint/typescript-eslint/issues/12518). The root `ts-api-utils` override keeps that dependency on the same API as the parser. Update the two TypeScript 6 pins together.
+
 ## Test and generate samples
 
 See [the validation record](VALIDATION.md) for measured export properties, test coverage and device limitations.

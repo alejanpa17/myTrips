@@ -5,18 +5,30 @@ Work started from `main` at `57dc43e` on `refactor/repo-cleanup`. Each step stop
 ## Step 1 · Browser tests in CI
 
 - [x] [`7d152ba`](https://github.com/alejanpa17/myTrips/commit/7d152baebb6d9a9c916227175c2a5e6fa33221da) · `ci: gate Pages deployment on Playwright browser tests`
-- [x] `ci: run AAC exports on macOS and split the full browser suite` · Follow-up after the first full CI run failed.
+- [x] [`d5abc69`](https://github.com/alejanpa17/myTrips/commit/d5abc69741336819772cd2f86eaaa8734af23e43) · `ci: run AAC exports on macOS and split the full browser suite`
 - [x] Run the smoke suite on branch pushes and pull requests into `main`. Run the full suite on manual dispatch and nightly. See the [suite definitions](../README.md#browser-checks-in-ci).
 - [x] Keep reports and failure traces for seven days. Restrict Pages publishing to pushes on `main` that pass both jobs.
 - [x] Include the road export in the full suite using the recorded 7,468-point route. The optional live request remains available locally.
 
 TypeScript, 50 unit tests, the production build and all 27 browser tests passed locally. The [first push](https://github.com/alejanpa17/myTrips/actions/runs/51155187477) passed 14 smoke tests and skipped deployment. The [first full run](https://github.com/alejanpa17/myTrips/actions/runs/51155294124) passed 25 tests on Linux. Both Evenes tests waited nine minutes for a download. They require AAC encoding, which desktop Linux browsers lack. The follow-up runs those exports on macOS with the same audio, video and timing assertions, reports dialog errors immediately, and splits the other 25 tests across three Ubuntu runners.
 
-No tests were quarantined. [Branch runs](https://github.com/alejanpa17/myTrips/actions/workflows/pages.yml?query=branch%3Arefactor%2Frepo-cleanup) record the browser results and deployment guard for each revision. Lint and formatting checks belong to Step 2.
+The [smoke run](https://github.com/alejanpa17/myTrips/actions/runs/51163212062) and [full run](https://github.com/alejanpa17/myTrips/actions/runs/51163235107) passed after the fix. All 27 tests ran, none were quarantined and both workflows skipped deployment.
+
+## Step 2 · Formatting and linting
+
+- [x] [`ea30605`](https://github.com/alejanpa17/myTrips/commit/ea306059eb143b164d1782471a832802cd157b3c) · `style: format with prettier` changed nine files in a formatting-only commit.
+- [x] `chore: enforce formatting, lint and stricter TypeScript checks` adds the tools, fixes the reported issues and runs the checks before unit tests in CI.
+- [x] Enable `noImplicitOverride` and `noFallthroughCasesInSwitch`.
+- [x] Measure `noUncheckedIndexedAccess` with `npx tsc --noEmit --noUncheckedIndexedAccess --pretty false`. Deferred after 449 diagnostics in 38 files, including 326 in application code and 123 in tests. Resolving these safely requires checking indexing assumptions throughout the renderer, data processing and tests.
+
+A clean `npm ci` keeps the app compiler at TypeScript 7.1.2. The lint workspace uses the TypeScript 6.0.3 API required by the parser. The generated third-party notices matched the previous build byte for byte. Formatting, lint, type checking, 50 unit tests and the build passed. No rules were disabled. Playback reads the existing playhead ref when starting so changes on each animation frame do not restart audio.
+
+The full local Playwright run passed all 27 tests. FFprobe matched stream dimensions, frame counts, durations and all 619 H.264 packet hashes and timestamps against the Step 1 files for both Evenes orientations, the Bangkok round trip and the Innsbruck–Prague road trip.
+
+See the [branch runs](https://github.com/alejanpa17/myTrips/actions/workflows/pages.yml?query=branch%3Arefactor%2Frepo-cleanup) for browser results and the deployment guard on each revision.
 
 ## Remaining steps
 
-- [ ] 2. Formatting and linting
 - [ ] 3. Source folder moves and imports
 - [ ] 4. Documentation layout and link checks
 - [ ] 5. Component and renderer splits with export parity checks

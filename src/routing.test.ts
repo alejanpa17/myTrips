@@ -114,7 +114,9 @@ test("each profile sends only the coordinate pair and route options to its own s
     });
 });
 test("rate limits back off and only successful geometry enters the cache", async () => {
-  const wait = vi.fn(async (_ms: number) => {}),
+  const wait = vi
+      .fn<(ms: number) => Promise<void>>()
+      .mockResolvedValue(undefined),
     fetcher = vi
       .fn(async () => result())
       .mockResolvedValueOnce(

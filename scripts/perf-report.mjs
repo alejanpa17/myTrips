@@ -159,10 +159,8 @@ function source(frame) {
   const { raw, index } = maps.get(map);
   const m = index.findEntry(frame.lineNumber, frame.columnNumber);
   if (!m.originalSource) return frame.functionName;
-  const text = raw.sourcesContent[raw.sources.indexOf(m.originalSource)]
-    ?.split("\n")
-    [m.originalLine]?.trim()
-    .slice(0, 95);
+  const content = raw.sourcesContent[raw.sources.indexOf(m.originalSource)];
+  const text = content?.split("\n")[m.originalLine]?.trim().slice(0, 95);
   return [
     path.basename(m.originalSource) + ":" + (m.originalLine + 1),
     frame.functionName,

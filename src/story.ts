@@ -1,5 +1,4 @@
 import {
-  clamp,
   ease,
   unit,
   distanceUnits,

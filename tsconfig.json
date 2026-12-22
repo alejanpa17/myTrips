@@ -6,6 +6,8 @@
     "moduleResolution": "bundler",
     "skipLibCheck": true,
     "strict": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
     "types": ["vite/client", "node"],
     "jsx": "react-jsx",
     "noEmit": true

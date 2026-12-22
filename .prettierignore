@@ -1,0 +1,20 @@
+# Generated files and local outputs
+node_modules/
+dist/
+coverage/
+.cache/
+playwright-report/
+test-results/
+samples/
+package-lock.json
+public/credits.txt
+public/third-party.txt
+
+# Reference data and benchmark results
+public/places.json
+public/villages/
+src/flags.json
+src/regions.json
+src/themes.json
+performance/
+docs/performance/data/

@@ -228,14 +228,13 @@ export function timeline(
   // Start with the widest pair, then expand the enclosing spherical cap.
   const points = destinations.map(unit);
   let center = points[0]?.clone() ?? unit({ lat: 30, lon: 5 });
-  let radius = 0;
   if (points.length) {
     const far = (a: V) =>
       points.reduce((best, p) => (p.dot(a) < best.dot(a) ? p : best));
     const a = far(center),
       span = arc(a, far(a));
     center = span.at(0.5);
-    radius = span.km / 2;
+    let radius = span.km / 2;
     for (const p of points) {
       const separation = arc(center, p);
       if (separation.km > radius) {

@@ -4,7 +4,18 @@
   "private": true,
   "type": "module",
   "license": "MIT",
+  "workspaces": [
+    "tools/lint"
+  ],
+  "overrides": {
+    "ts-api-utils": {
+      "typescript": "6.0.3"
+    }
+  },
   "scripts": {
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "lint": "eslint . --max-warnings 0",
     "dev": "node scripts/notices.mjs && vite",
     "build": "node scripts/notices.mjs && tsc --noEmit && vite build && node scripts/pwa.mjs",
     "preview": "vite preview",
@@ -13,7 +24,7 @@
     "e2e:smoke": "playwright test tests/appearance.spec.ts tests/data.spec.ts tests/editor.spec.ts tests/export.spec.ts tests/route-file.spec.ts tests/search.spec.ts",
     "samples": "playwright test samples",
     "showcase": "node scripts/slice.mjs",
-    "check": "npm test && npm run build && npm run e2e"
+    "check": "npm run format:check && npm run lint && npm test && npm run build && npm run e2e"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "^5.3.2",
@@ -29,6 +40,7 @@
     "zustand": "^5.1.0"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@ffmpeg-installer/ffmpeg": "^1.1.0",
     "@ffprobe-installer/ffprobe": "^2.1.2",
     "@playwright/test": "^1.66.1",
@@ -38,7 +50,10 @@
     "@types/react-dom": "^19.3.0",
     "@types/three": "^0.187.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
     "geojson-vt": "^5.0.4",
+    "globals": "^17.15.1",
     "pbf": "^5.2.1",
     "prettier": "^3.10.3",
     "tailwindcss": "^4.3.5",

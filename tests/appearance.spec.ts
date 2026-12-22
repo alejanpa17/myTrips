@@ -1,6 +1,8 @@
 import { test, expect } from "@playwright/test";
 import { ready } from "./helpers";
 
+type AppearanceWindow = Window & { firstDark?: boolean };
+
 test("appearance is applied before first paint, follows the system and leaves map pixels alone", async ({
   page,
 }) => {
@@ -9,7 +11,7 @@ test("appearance is applied before first paint, follows the system and leaves ma
   await page.addInitScript(() => {
     const observer = new MutationObserver(() => {
       if (document.body) {
-        (window as any).firstDark =
+        (window as AppearanceWindow).firstDark =
           document.documentElement.classList.contains("dark");
         observer.disconnect();
       }
@@ -58,7 +60,9 @@ test("appearance is applied before first paint, follows the system and leaves ma
   const meta = page.locator('meta[name="theme-color"]');
   await expect(pick).toHaveValue("system");
   await checkPalette();
-  expect(await page.evaluate(() => (window as any).firstDark)).toBe(true);
+  const firstDark = () =>
+    page.evaluate(() => (window as AppearanceWindow).firstDark);
+  expect(await firstDark()).toBe(true);
   await expect(meta).toHaveAttribute("content", "#192233");
   await page.getByLabel("Timeline").fill("3");
   await page.evaluate(
@@ -73,12 +77,12 @@ test("appearance is applied before first paint, follows the system and leaves ma
   expect((await pixel()) === image).toBe(true);
   await page.reload();
   await expect(pick).toHaveValue("light");
-  expect(await page.evaluate(() => (window as any).firstDark)).toBe(false);
+  expect(await firstDark()).toBe(false);
   await page.emulateMedia({ colorScheme: "light" });
   await pick.selectOption("dark");
   await page.reload();
   await expect(pick).toHaveValue("dark");
-  expect(await page.evaluate(() => (window as any).firstDark)).toBe(true);
+  expect(await firstDark()).toBe(true);
   await expect(page.getByLabel("Play", { exact: true })).toBeEnabled();
   await page.locator("header .export").click();
   await expect(page.locator("dialog")).toHaveCSS(

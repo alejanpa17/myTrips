@@ -319,7 +319,7 @@ export async function createStudio(
         if (failed)
           errors.push("Some terrain unavailable. Using global relief in gaps.");
         else previousKey = key;
-      } catch (e) {
+      } catch {
         signal.throwIfAborted();
         relief = base;
         errors.push("Terrain unavailable. Using global relief.");

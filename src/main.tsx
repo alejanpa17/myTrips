@@ -197,6 +197,7 @@ function App() {
   // The first hardware capability check can take a second. Share it with
   // Download only while the dialog and its output settings stay the same.
   const prepareVideo = useMemo(() => {
+    if (panel !== "Export video") return;
     const { width, height } = videoSize(o.aspect, resolution);
     async function prepare() {
       const { checkVideo, encode } = await import("./export");
@@ -212,8 +213,8 @@ function App() {
     return () => (pending ??= prepare());
   }, [o.aspect, resolution, fps, panel]);
   useEffect(() => {
-    if (panel === "Export video") void prepareVideo().catch(() => {});
-  }, [panel, prepareVideo]);
+    void prepareVideo?.().catch(() => {});
+  }, [prepareVideo]);
   const loading =
     roads.loading ||
     preparing ||
@@ -333,8 +334,9 @@ function App() {
   useEffect(() => {
     if (!playing || loading) return;
     let id = 0;
+    // Sample the playhead once. Depending on each tick would restart audio and animation.
     const start = performance.now(),
-      from = now;
+      from = playhead.current;
     function animate(t: number) {
       perf?.tick();
       const elapsed = (Math.max(0, t - start) / 1000) * rate + from;
@@ -383,14 +385,15 @@ function App() {
       }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
         e.preventDefault();
-        e.shiftKey ? redo() : undo();
+        if (e.shiftKey) redo();
+        else undo();
       }
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   });
   async function download() {
-    if (!studio || busy) return;
+    if (!studio || busy || !prepareVideo) return;
     fail("");
     report({ fraction: 0 });
     const controller = new AbortController();
