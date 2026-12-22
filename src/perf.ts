@@ -87,6 +87,10 @@ function monitor(params: URLSearchParams) {
     scores: [] as number[],
     video: {} as Row,
     setup(context: GL) {
+      if (gl) {
+        poll();
+        for (const { query } of pending) gl.deleteQuery(query);
+      }
       gl = context;
       pending = [];
       timer = gl.getExtension("EXT_disjoint_timer_query_webgl2");

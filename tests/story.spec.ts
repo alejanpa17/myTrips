@@ -3,7 +3,7 @@ import { mkdirSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import ffprobe from "@ffprobe-installer/ffprobe";
 import ffmpeg from "@ffmpeg-installer/ffmpeg";
-import { ready, replaceTrip } from "./helpers";
+import { ready, replaceTrip, compareExportFrames } from "./helpers";
 
 test("Madrid to Munich to Bangkok and back, offline 1080p story and preview parity", async ({
   page,
@@ -38,24 +38,6 @@ test("Madrid to Munich to Bangkok and back, offline 1080p story and preview pari
   await page.getByLabel("Aspect ratio").selectOption("9:16");
   const canvas = page.locator("canvas");
   await expect(canvas).toHaveAttribute("height", "1920");
-  // Compare the canvas captured by CanvasSource, skipping internal VideoFrame copies.
-  await page.evaluate(() => {
-    const expected = new Map<number, string>();
-    const compared: number[] = [],
-      different: number[] = [];
-    Object.assign(window, { expected, compared, different });
-    window.VideoFrame = new Proxy(window.VideoFrame, {
-      construct(target, args) {
-        const [image, init] = args;
-        const t = init?.timestamp / 1e6;
-        if (image instanceof HTMLCanvasElement && expected.has(t)) {
-          compared.push(t);
-          if (expected.get(t) !== image.toDataURL()) different.push(t);
-        }
-        return Reflect.construct(target, args);
-      },
-    });
-  });
   const samples = [
     0.2, 0.4, 0.5, 0.8, 1, 1.1, 1.2, 1.4, 1.9, 2.1, 2.2, 2.4, 2.9, 3.1, 3.3,
     3.8, 4.3, 4.8, 5.3, 6,
@@ -63,19 +45,7 @@ test("Madrid to Munich to Bangkok and back, offline 1080p story and preview pari
   const seek = page.getByLabel("Timeline");
   const displayed = Number(await seek.getAttribute("max"));
   await expect(page.locator(".timer")).toContainText("00:06.067");
-  for (const t of samples) {
-    await seek.fill(String(t));
-    await canvas.evaluate(async (el, t) => {
-      await new Promise((resolve) =>
-        requestAnimationFrame(() => requestAnimationFrame(resolve)),
-      );
-      const image = el as HTMLCanvasElement;
-      (window as unknown as { expected: Map<number, string> }).expected.set(
-        t,
-        image.toDataURL(),
-      );
-    }, t);
-  }
+  await compareExportFrames(page, samples);
   await page.locator("header .export").click();
   await page.getByLabel("Resolution").selectOption("1080");
   await page.getByLabel("Frame rate").selectOption("30");

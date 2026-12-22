@@ -11,22 +11,12 @@ export type OutputSettings = {
   height: number;
   fps: number;
   bitrate: number;
-  credit?: string;
 };
-export async function encode(
-  canvas: HTMLCanvasElement,
-  settings: OutputSettings,
-  count: number,
-  draw: (time: number) => void,
-  report: (p: number) => void,
-  signal: AbortSignal,
-  sound?: AudioBuffer,
-) {
+export async function checkVideo(settings: OutputSettings) {
   const { width, height, fps, bitrate } = settings;
-  signal.throwIfAborted();
   if (!window.VideoEncoder)
     throw Error("WebCodecs is unavailable. Use Chrome or Edge over HTTPS.");
-  const config: VideoEncoderConfig = {
+  const config = {
     codec:
       width * height > 2073600
         ? "avc1.640034"
@@ -39,11 +29,26 @@ export async function encode(
     bitrate,
     latencyMode: "quality",
     avc: { format: "avc" },
-  };
+  } satisfies VideoEncoderConfig;
   if (!(await VideoEncoder.isConfigSupported(config)).supported)
     throw Error(
       "This device cannot encode this H.264 size and frame rate. Try a smaller size or 30 fps.",
     );
+  return config;
+}
+
+export async function encode(
+  canvas: HTMLCanvasElement | OffscreenCanvas,
+  config: Awaited<ReturnType<typeof checkVideo>>,
+  credit: string | undefined,
+  count: number,
+  draw: (time: number) => void,
+  report: (p: number) => void,
+  signal: AbortSignal,
+  sound?: AudioBuffer,
+) {
+  signal.throwIfAborted();
+  const { framerate: fps, bitrate } = config;
   if (
     sound &&
     (!window.AudioEncoder ||
@@ -70,7 +75,7 @@ export async function encode(
       "Adapted Earth texture by Solar System Scope (https://www.solarsystemscope.com/textures/) and places by GeoNames (https://www.geonames.org/), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).",
       "Map data by Natural Earth and OurAirports. Relief and bathymetry adapted from NOAA NCEI ETOPO 2022 (https://doi.org/10.25921/fd45-gt74).",
       "Terrain by Mapzen and contributors (https://github.com/tilezen/joerd/blob/master/docs/attribution.md).",
-      settings.credit,
+      credit,
     ]
       .filter(Boolean)
       .join(" "),

@@ -3,7 +3,7 @@ import { existsSync, readFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import ffprobe from "@ffprobe-installer/ffprobe";
 import ffmpeg from "@ffmpeg-installer/ffmpeg";
-import { ready, replaceTrip } from "./helpers";
+import { ready, replaceTrip, compareExportFrames } from "./helpers";
 
 test("Innsbruck to Prague on a cached full OSRM route", async ({
   page,
@@ -57,34 +57,7 @@ test("Innsbruck to Prague on a cached full OSRM route", async ({
     await page.getByLabel("Timeline").getAttribute("max"),
   );
   const times = [0.2, 0.4, 0.6, 1, 1.5, 1.7, 1.8, 2.3, 3.3, 4.5];
-  await page.evaluate(() => {
-    const expected = new Map<number, string>();
-    const compared: number[] = [],
-      different: number[] = [];
-    Object.assign(window, { expected, compared, different });
-    window.VideoFrame = new Proxy(window.VideoFrame, {
-      construct(target, args) {
-        const t = args[1]?.timestamp / 1e6;
-        if (args[0] instanceof HTMLCanvasElement && expected.has(t)) {
-          compared.push(t);
-          if (expected.get(t) !== args[0].toDataURL()) different.push(t);
-        }
-        return Reflect.construct(target, args);
-      },
-    });
-  });
-  for (const t of times) {
-    await page.getByLabel("Timeline").fill(String(t));
-    await page.locator("canvas").evaluate(async (el, t) => {
-      await new Promise((resolve) =>
-        requestAnimationFrame(() => requestAnimationFrame(resolve)),
-      );
-      (window as unknown as { expected: Map<number, string> }).expected.set(
-        t,
-        (el as HTMLCanvasElement).toDataURL(),
-      );
-    }, t);
-  }
+  await compareExportFrames(page, times);
   const file = "samples/Innsbruck-Prague.mp4";
   await page.locator("header .export").click();
   await page.getByLabel("Resolution").selectOption("720");

@@ -32,6 +32,23 @@ type City = {
   lat: number;
   lon: number;
 };
+
+function createRenderer(
+  canvas: HTMLCanvasElement | OffscreenCanvas,
+  antialias: boolean,
+) {
+  const renderer = new T.WebGLRenderer({
+    canvas,
+    antialias,
+    alpha: false,
+    preserveDrawingBuffer: true,
+    powerPreference: "high-performance",
+  });
+  renderer.toneMapping = T.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.1;
+  return renderer;
+}
+
 export async function createStudio(
   canvas: HTMLCanvasElement,
   antialias: boolean,
@@ -58,20 +75,16 @@ export async function createStudio(
     document.fonts.load('800 32px "Manrope Variable"'),
   ]);
   signal.throwIfAborted();
-  const renderer = new T.WebGLRenderer({
-    canvas,
-    antialias,
-    alpha: false,
-    preserveDrawingBuffer: true,
-    powerPreference: "high-performance",
-  });
-  renderer.toneMapping = T.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.1;
+  const preview = createRenderer(canvas, antialias);
+  let renderer = preview;
+  let offscreen: T.WebGLRenderer | undefined;
   signal.addEventListener(
     "abort",
     () => {
-      renderer.dispose();
-      renderer.forceContextLoss();
+      for (const context of [preview, offscreen]) {
+        context?.dispose();
+        context?.forceContextLoss();
+      }
       flags.close();
       atlas.bitmap.close();
     },
@@ -173,12 +186,21 @@ export async function createStudio(
       depthPass.add(mask);
     });
   }
-  function resize(w: number, h: number) {
+  // Preview and export take turns drawing the same prepared scene. Keep
+  // the export context for retries, but release its large drawing buffer.
+  function resize(w: number, h: number, next = preview) {
+    const switching = renderer !== next;
+    if (switching) {
+      if (renderer === offscreen) renderer.setSize(1, 1, false);
+      renderer = next;
+      perf?.setup(renderer.getContext() as WebGL2RenderingContext);
+    }
     if (
+      !switching &&
       target.width === w &&
       target.height === h &&
-      canvas.width === w &&
-      canvas.height === h
+      renderer.domElement.width === w &&
+      renderer.domElement.height === h
     )
       return;
     renderer.setSize(w, h, false);
@@ -186,6 +208,24 @@ export async function createStudio(
     effects.texel.value.set(1 / w, 1 / h);
     overlay.resize(w, h);
     camera.aspect = w / h;
+  }
+  function exportCanvas(
+    w: number,
+    h: number,
+  ): HTMLCanvasElement | OffscreenCanvas {
+    if (!offscreen && typeof OffscreenCanvas !== "undefined") {
+      try {
+        offscreen = createRenderer(new OffscreenCanvas(1, 1), antialias);
+      } catch {
+        // Some browsers support 2D OffscreenCanvas but lack offscreen WebGL2.
+      }
+    }
+    const next =
+      offscreen && !offscreen.getContext().isContextLost()
+        ? offscreen
+        : preview;
+    resize(w, h, next);
+    return next.domElement;
   }
   let lineIndex = 0;
   const lines: Line2[] = [];
@@ -295,13 +335,17 @@ export async function createStudio(
     cities: City[] = [],
     orbit?: { lat: number; lon: number; distance: number },
   ) {
+    if (renderer === offscreen && renderer.getContext().isContextLost())
+      throw Error(
+        "Export lost its WebGL context. Retry at a lower resolution.",
+      );
     const metrics = perf?.begin(time);
     const state = film.frame(time);
     perf?.end("film.frame");
     const projectOptions = o;
     if (state.leg?.b.vehicle) o = { ...o, ...state.leg.b.vehicle };
     const { leg, normal, i, progress, finale: overview } = state;
-    const { width: w, height: h } = canvas,
+    const { width: w, height: h } = renderer.domElement,
       short = Math.min(w, h);
     const spec = vehicles[leg?.b.mode ?? "plane"],
       theme = o.theme;
@@ -768,9 +812,9 @@ export async function createStudio(
     antialias,
     draw,
     resize,
+    exportCanvas,
     prepare,
     pick,
-    renderer,
     nations: atlas.nations,
     locate: map.locate,
   };

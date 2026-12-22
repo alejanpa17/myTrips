@@ -1,5 +1,22 @@
 # Travel Wrapped video export analysis
 
+## Offscreen export · 22 December 2026
+
+The export dialog starts the H.264 capability check as soon as the settings are available. Download awaits the same check. Changing resolution or frame rate starts a new check. The first call took 1.21 s in a separate startup trace, so opening the dialog and immediately starting the download can still incur part of this wait.
+
+The [studio](src/studio.ts) hides the preview and draws the prepared scene with a dedicated Three.js renderer on an OffscreenCanvas. The export runs on the main thread. The second WebGL context has its own GPU resources and needs an initial upload. The first draw took 340 ms in the offscreen run and 5.5 ms on repeat. The app shrinks the export drawing buffer between runs and disposes both renderers when the studio closes. Devices that cannot create the second context use the hidden preview canvas.
+
+One first export and one repeat per build used the silent Madrid → Munich → Bangkok → Munich flight, 16:9 Cinematic Atlas, 3840 × 2160 at 60 fps, Fast anti-aliasing, Chromium 161 and Intel Iris Xe. Each measurement starts at the Download MP4 click and ends when the browser starts downloading. The dialog was open long enough for the new capability check to finish before the click.
+
+| Measurement | Visible preview | Offscreen export |
+|---|---:|---:|
+| First export | 21.17 s | 20.24 s |
+| Repeat export | 20.65 s | 18.26 s |
+| First export waiting for encoder capacity | 17.54 s | 17.05 s |
+| Repeat export waiting for encoder capacity | 17.94 s | 16.03 s |
+
+FFprobe found matching H.264 payloads, timestamps and durations for all 364 video packets across the four files. The first export saved 0.93 s after the click, and the repeat saved 2.39 s. These results include the earlier capability check and normal run-to-run variation. The encoder queue still accounts for most elapsed time. The app retains quality mode and Mediabunny's standard queue limit.
+
 ## GPU overlays · 22 December 2026
 
 The [cached GPU renderer](PERFORMANCE.md#gpu-overlays--22-december-2026) cut average export time by **6.5%** across two pairs of full exports. Both builds used CanvasSource, Fast anti-aliasing, Cinematic Atlas, 16:9 and the same silent Madrid → Munich → Bangkok → Munich route. Chromium 161 ran on the Intel i7-1165G7 / Iris Xe laptop. The tiled build ran first in pair one and second in pair two. Machine performance varied between sessions, so the comparisons use fresh baselines.

@@ -37,9 +37,15 @@ test("anti-aliasing follows the saved browser preference in preview and export",
     window.VideoFrame = new Proxy(window.VideoFrame, {
       construct(target, args) {
         const [source] = args;
-        if (source instanceof HTMLCanvasElement) {
+        if (source instanceof OffscreenCanvas) {
           const gl = source.getContext("webgl2")!;
-          if (gl.getParameter(gl.SAMPLES) !== 0 || source.height !== 360)
+          const preview = document.querySelector("canvas")!;
+          if (
+            gl.getParameter(gl.SAMPLES) !== 0 ||
+            source.height !== 360 ||
+            preview.height === 360 ||
+            getComputedStyle(preview).visibility !== "hidden"
+          )
             throw Error("Unexpected export canvas");
           document.body.dataset.fastFrame = "yes";
         }

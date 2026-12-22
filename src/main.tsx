@@ -183,7 +183,7 @@ function App() {
     [msg, notice] = useState(""),
     [error, fail] = useState("");
   const [preparing, load] = useState("Loading Earth"),
-    [progress, report] = useState<number>();
+    [progress, report] = useState<{ fraction: number; remaining?: number }>();
   const [resolution, size] = useState(1080);
   const canvas = useRef<HTMLCanvasElement>(null),
     abort = useRef<AbortController>(null);
@@ -194,6 +194,26 @@ function App() {
     busy = progress !== undefined;
   const preview = videoSize(o.aspect, settings.preview),
     output = videoSize(o.aspect, resolution);
+  // The first hardware capability check can take a second. Share it with
+  // Download only while the dialog and its output settings stay the same.
+  const prepareVideo = useMemo(() => {
+    const { width, height } = videoSize(o.aspect, resolution);
+    async function prepare() {
+      const { checkVideo, encode } = await import("./export");
+      const config = await checkVideo({
+        width,
+        height,
+        fps,
+        bitrate: Math.round(width * height * fps * 0.24),
+      });
+      return { encode, config };
+    }
+    let pending: ReturnType<typeof prepare> | undefined;
+    return () => (pending ??= prepare());
+  }, [o.aspect, resolution, fps, panel]);
+  useEffect(() => {
+    if (panel === "Export video") void prepareVideo().catch(() => {});
+  }, [panel, prepareVideo]);
   const loading =
     roads.loading ||
     preparing ||
@@ -372,31 +392,45 @@ function App() {
   async function download() {
     if (!studio || busy) return;
     fail("");
-    report(0);
+    report({ fraction: 0 });
     const controller = new AbortController();
     abort.current = controller;
     try {
       await document.fonts.ready;
-      const { encode } = await import("./export");
-      studio.resize(output.width, output.height);
+      const { encode, config } = await prepareVideo();
+      controller.signal.throwIfAborted();
+      const source = studio.exportCanvas(output.width, output.height);
+      let firstFrame: number | undefined;
       const blob = await encode(
-        canvas.current!,
-        {
-          ...output,
-          fps,
-          bitrate: Math.round(output.width * output.height * fps * 0.24),
-          credit: [
-            settings.credit,
-            routed
-              ? "Routing via OSRM. © OpenStreetMap contributors, ODbL. https://www.openstreetmap.org/copyright"
-              : "",
-          ]
-            .filter(Boolean)
-            .join(" "),
-        },
+        source,
+        config,
+        [
+          settings.credit,
+          routed
+            ? "Routing via OSRM. © OpenStreetMap contributors, ODbL. https://www.openstreetmap.org/copyright"
+            : "",
+        ]
+          .filter(Boolean)
+          .join(" "),
         film.frameCount,
         (t) => studio.draw(film, t, o, db?.cities),
-        report,
+        (fraction) => {
+          // Exclude initial shader compilation and GPU uploads from the estimate.
+          const now = performance.now();
+          firstFrame ??= now;
+          const rendered = Math.round(fraction * film.frameCount);
+          const left = film.frameCount - rendered;
+          const remaining =
+            rendered > 1 && left > 0
+              ? Math.max(
+                  1,
+                  Math.ceil(
+                    ((now - firstFrame) * left) / (1000 * (rendered - 1)),
+                  ),
+                )
+              : undefined;
+          report({ fraction, remaining });
+        },
         controller.signal,
         o.sound ? score(film.duration, o.volume) : undefined,
       );
@@ -543,6 +577,7 @@ function App() {
           >
             <canvas
               key={antialias ? "quality" : "fast"}
+              style={{ visibility: busy ? "hidden" : "visible" }}
               ref={canvas}
               aria-label="Animated travel globe"
               onPointerDown={(e) => {
@@ -974,9 +1009,22 @@ function App() {
           </p>
           {busy ? (
             <>
-              <progress max="1" value={progress} />
+              <progress
+                aria-label="Export progress"
+                max="1"
+                value={progress.fraction}
+              />
               <div className="row">
-                Rendering {Math.round(progress * 100)}%
+                <span>
+                  {progress.fraction === 1
+                    ? "Finalizing MP4"
+                    : "Rendering " + Math.floor(progress.fraction * 100) + "%"}
+                  {progress.remaining !== undefined && (
+                    <small className="block">
+                      About {progress.remaining} s remaining
+                    </small>
+                  )}
+                </span>
                 <button
                   className="secondary"
                   onClick={() => abort.current?.abort()}
