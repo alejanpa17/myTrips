@@ -31,9 +31,14 @@ jobs:
           path: dist
 
   e2e:
-    name: Playwright
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    name: Playwright (${{ matrix.suite }})
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["1/3","2/3","3/3","music"]' || '["smoke"]') }}
+    # Desktop Linux browsers lack a WebCodecs AAC encoder.
+    runs-on: ${{ matrix.suite == 'music' && 'macos-15' || 'ubuntu-24.04' }}
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -44,16 +49,19 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run build
       - name: Smoke suite
-        if: github.event_name == 'push' || github.event_name == 'pull_request'
+        if: matrix.suite == 'smoke'
         run: npm run e2e:smoke
-      - name: Full suite
-        if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
-        run: npm run e2e
+      - name: Full suite with music
+        if: matrix.suite == 'music'
+        run: npm run e2e -- tests/evenes.spec.ts
+      - name: Full suite excluding the music job
+        if: matrix.suite != 'smoke' && matrix.suite != 'music'
+        run: npm run e2e -- --grep-invert 'evenes\.spec\.ts' --shard=${{ matrix.suite }}
       - name: Upload Playwright report and traces
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: playwright-${{ github.run_id }}-${{ github.run_attempt }}
+          name: playwright-${{ github.run_id }}-${{ github.run_attempt }}-${{ strategy.job-index }}
           path: |
             playwright-report/
             test-results/**/trace.zip

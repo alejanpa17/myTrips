@@ -118,7 +118,9 @@ Run `npm run build` first for either suite. Both use the production build.
 | Every branch push and pull request into `main` | `npm run e2e:smoke` | Appearance, data, editor, export, route-file and search specs, including offline use, cancellation and small MP4 exports |
 | Manual run or nightly at 03:23 UTC | `npm run e2e` | All smoke tests plus anti-aliasing, Evenes, motion, performance, the recorded road sample, routing, all theme samples and 1080p story parity |
 
-On GitHub's Ubuntu runner, Playwright uses Chromium for browser checks and the installed Google Chrome for specs that require H.264. Failed runs retain the HTML report and traces for seven days. Download the Playwright artifact from the run summary, extract it and run `npx playwright show-report playwright-report` from the extracted directory.
+The full workflow runs both Evenes exports with music on macOS using Google Chrome because [desktop Linux browsers lack WebCodecs AAC encoding](https://developer.mozilla.org/en-US/docs/Web/API/WebCodecs_API/Codec_selection#aac). Three Ubuntu jobs divide the other tests using Playwright sharding. Ubuntu uses Chromium for browser checks and the installed Google Chrome for specs that require H.264. The smoke suite uses one Ubuntu job.
+
+Failed jobs retain the HTML report and traces for seven days. Download the Playwright artifact from the run summary, extract it and run `npx playwright show-report playwright-report` from the extracted directory.
 
 ## Deployment
 

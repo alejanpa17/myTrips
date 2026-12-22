@@ -43,12 +43,21 @@ for (const aspect of ["16:9", "9:16"]) {
     await page.getByLabel("Resolution").selectOption("1080");
     await page.getByLabel("Frame rate").selectOption("30");
 
-    const download = page.waitForEvent("download", { timeout: 540_000 });
-    await page.getByText("Download MP4").click();
+    const error = page.getByRole("dialog").getByRole("alert");
+    const timeout = 540_000;
+    const [download] = await Promise.all([
+      Promise.race([
+        page.waitForEvent("download", { timeout }),
+        error.waitFor({ state: "visible", timeout }).then(async () => {
+          throw Error("MP4 export failed. " + (await error.innerText()));
+        }),
+      ]),
+      page.getByText("Download MP4").click(),
+    ]);
     const portrait = aspect === "9:16";
     const file = `samples/Evenes-Madrid-Munich${portrait ? "-vertical" : ""}.mp4`;
     mkdirSync("samples", { recursive: true });
-    await (await download).saveAs(file);
+    await download.saveAs(file);
     const { streams } = JSON.parse(
       execFileSync(
         ffprobe.path,

@@ -20,7 +20,8 @@ export default defineConfig({
   use: {
     trace: process.env.CI ? "retain-on-failure" : "off",
     baseURL: "http://127.0.0.1:4173",
-    channel: "chromium",
+    channel:
+      process.env.CI && process.platform === "darwin" ? "chrome" : "chromium",
     launchOptions: { args: ["--enable-unsafe-swiftshader"] },
   },
   webServer: {
