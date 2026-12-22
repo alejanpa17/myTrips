@@ -38,7 +38,7 @@ test("Madrid to Munich to Bangkok and back, offline 1080p story and preview pari
   await page.getByLabel("Aspect ratio").selectOption("9:16");
   const canvas = page.locator("canvas");
   await expect(canvas).toHaveAttribute("height", "1920");
-  // Compare exactly what WebCodecs receives before H.264 chroma conversion and compression.
+  // Compare the canvas captured by CanvasSource, skipping internal VideoFrame copies.
   await page.evaluate(() => {
     const expected = new Map<number, string>();
     const compared: number[] = [],
@@ -47,8 +47,8 @@ test("Madrid to Munich to Bangkok and back, offline 1080p story and preview pari
     window.VideoFrame = new Proxy(window.VideoFrame, {
       construct(target, args) {
         const [image, init] = args;
-        const t = init.timestamp / 1e6;
-        if (expected.has(t)) {
+        const t = init?.timestamp / 1e6;
+        if (image instanceof HTMLCanvasElement && expected.has(t)) {
           compared.push(t);
           if (expected.get(t) !== image.toDataURL()) different.push(t);
         }

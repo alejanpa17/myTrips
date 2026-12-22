@@ -1,7 +1,6 @@
 import { perf } from "./perf";
 import {
-  EncodedPacket,
-  EncodedVideoPacketSource,
+  CanvasSource,
   Output,
   Mp4OutputFormat,
   BufferTarget,
@@ -24,6 +23,7 @@ export async function encode(
   sound?: AudioBuffer,
 ) {
   const { width, height, fps, bitrate } = settings;
+  signal.throwIfAborted();
   if (!window.VideoEncoder)
     throw Error("WebCodecs is unavailable. Use Chrome or Edge over HTTPS.");
   const config: VideoEncoderConfig = {
@@ -75,82 +75,45 @@ export async function encode(
       .filter(Boolean)
       .join(" "),
   });
-  const video = new EncodedVideoPacketSource("avc");
+  const video = new CanvasSource(canvas, {
+    codec: "avc",
+    fullCodecString: config.codec,
+    bitrate,
+    latencyMode: config.latencyMode,
+    keyFrameInterval: 2,
+  });
   output.addVideoTrack(video, { frameRate: fps });
   const audio = sound
     ? new AudioBufferSource({ codec: "aac", bitrate: 160000 })
     : null;
   if (audio) output.addAudioTrack(audio);
-  let writing = Promise.resolve(),
-    failure: unknown;
-  const encoder = new VideoEncoder({
-    output: (chunk, meta) => {
-      const packet = EncodedPacket.fromEncodedChunk(chunk);
-      writing = writing
-        .then(() => {
-          if (!perf) return video.add(packet, meta);
-          const s = perf.clock();
-          return video.add(packet, meta).then(() => perf!.add("mux", s));
-        })
-        .catch((e) => {
-          failure = e;
-        });
-    },
-    error: (e) => {
-      failure = e;
-    },
-  });
   try {
     if (perf) perf.video = {};
     const total = perf?.clock();
-    encoder.configure(config);
+    signal.throwIfAborted();
     await output.start();
-    if (audio && sound) await audio.add(sound);
+    if (audio && sound) {
+      await audio.add(sound);
+      audio.close();
+    }
     for (let n = 0; n < count; n++) {
       signal.throwIfAborted();
-      if (failure) throw failure;
-      draw(n / fps);
-      const timestamp = Math.round((n * 1e6) / fps);
-      const make = perf?.clock();
-      const frame = new VideoFrame(canvas, {
-        timestamp,
-        duration: Math.round(((n + 1) * 1e6) / fps) - timestamp,
-      });
-      perf?.add("frame", make!);
-      const encodeStart = perf?.clock();
-      try {
-        encoder.encode(frame, { keyFrame: n % (fps * 2) === 0 });
-      } finally {
-        frame.close();
-      }
-      perf?.add("encode", encodeStart!);
-      if (n % 4 === 0 || encoder.encodeQueueSize > 5) {
-        const yieldStart = perf?.clock();
-        await new Promise((resolve) => setTimeout(resolve, 0));
-        perf?.add("yield", yieldStart!);
-        const queue = perf?.clock();
-        while (encoder.encodeQueueSize > 5 && !failure)
-          await new Promise((resolve) => setTimeout(resolve, 4));
-        perf?.add("queue", queue!);
-        const drain = perf?.clock();
-        await writing;
-        perf?.add("drain", drain!);
-        report((n + 1) / count);
-      }
+      const time = n / fps;
+      draw(time);
+      // CanvasSource takes seconds and waits for encoder and writer capacity.
+      const start = perf?.clock();
+      await video.add(time, 1 / fps);
+      perf?.add("canvasAdd", start!);
+      if (n % 4 === 0 || n + 1 === count) report((n + 1) / count);
     }
-    signal.throwIfAborted();
-    const flush = perf?.clock();
-    await encoder.flush();
-    perf?.add("flush", flush!);
-    await writing;
-    if (failure) throw failure;
     signal.throwIfAborted();
     const finalize = perf?.clock();
     await output.finalize();
+    signal.throwIfAborted();
     perf?.add("finalize", finalize!);
     perf?.add("total", total!);
     return new Blob([target.buffer!], { type: "video/mp4" });
   } finally {
-    if (encoder.state !== "closed") encoder.close();
+    if (output.state !== "finalized") await output.cancel();
   }
 }

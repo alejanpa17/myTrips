@@ -91,7 +91,7 @@ All online enhancements are opt-in. Use HTTPS endpoints that allow cross-origin 
 
 React, TypeScript, Vite, Tailwind, Zustand and Lucide make up the editor. A [reproduced polar framing failure](RESEARCH.md) triggered the prompt's early renderer fallback. One Three.js WebGL2 context renders Earth, depth-aware post-processing, models and route lines to the visible canvas. Other canvases prepare textures. An offscreen worker decodes a local PMTiles MVT archive. A main-thread path handles browsers without OffscreenCanvas. The timeline samples spherical arcs or cumulative GPS distances and applies a critically damped tracking filter sampled at the requested time. Terrain uses camera-centered rings with denser geometry near the subject, bilinear height samples and generated normals.
 
-Preview and export call the same scene function. Data and models are prepared before stepping through the frames. WebCodecs receives a VideoFrame for every integer frame index. Mediabunny muxes MP4 with optional Web Audio PCM encoded as AAC. Rendering speed changes the wait time. Browser codecs, rasterization, font coverage and different source data can change output across devices.
+Preview and export call the same scene function. Data and models are prepared before stepping through the frames. Mediabunny CanvasSource captures the canvas at each frame index divided by the selected frame rate, manages WebCodecs H.264 encoding and waits for capacity before the next frame. The MP4 can include a Web Audio soundtrack encoded as AAC. Rendering speed changes the wait time. Browser codecs, rasterization, font coverage and different source data can change output across devices.
 
 ## Test and generate samples
 

@@ -1,5 +1,21 @@
 # Travel Wrapped video export analysis
 
+## CanvasSource · 22 December 2026
+
+The [exporter](src/export.ts) now awaits Mediabunny `CanvasSource.add(n / fps, 1 / fps)` after drawing each frame. CanvasSource manages frame lifetimes, WebCodecs backpressure and packet writes. The app still selects the H.264 profile, target bitrate, quality mode and two-second keyframe interval. It cancels unfinished output when rendering stops or fails. The optional AAC track closes after receiving the soundtrack.
+
+The performance monitor records `canvasAdd` for the combined capture, encoding submission and backpressure time. `finalize` includes the encoder flush and MP4 finalization. The earlier separate queue and mux timings below describe the previous implementation.
+
+On the Iris Xe laptop, three trials each of a 48-frame 4K60 Fast-mode flight segment gave median times of 10.03 s for the manual loop and 9.38 s for CanvasSource. The ranges overlapped. A separate check exported the entire silent Madrid → Munich → Bangkok → Munich flight, using the manual loop first.
+
+| 364 frames at 3840 × 2160, 60 fps | Manual loop | CanvasSource |
+|---|---:|---:|
+| Download click to start of download | 67.61 s | 68.83 s |
+| Drawing all frames | 33.94 s | 35.64 s |
+| Output size | 84.70 MB | 84.69 MB |
+
+Both files decoded to 364 frames over 6.067 s. Timestamps, durations and keyframe positions matched. Of the 364 H.264 packets, 242 had identical payloads. Mean decoded SSIM was 0.9976 and the minimum was 0.9910. This pair showed no overall speedup. The change simplifies the export loop while keeping the same timing and format.
+
 **Implementation update, 22 December 2026.** The app now uses the [8,320-vertex mesh](PERFORMANCE.md#shared-terrain-grid--22-december-2026) and [partial overlay uploads](PERFORMANCE.md#partial-overlay-uploads--22-december-2026) for previews and exports. The study below describes the earlier renderer and its experimental options.
 
 ## 4K60 encoder investigation · 22 December 2026

@@ -64,8 +64,8 @@ test("Innsbruck to Prague on a cached full OSRM route", async ({
     Object.assign(window, { expected, compared, different });
     window.VideoFrame = new Proxy(window.VideoFrame, {
       construct(target, args) {
-        const t = args[1].timestamp / 1e6;
-        if (expected.has(t)) {
+        const t = args[1]?.timestamp / 1e6;
+        if (args[0] instanceof HTMLCanvasElement && expected.has(t)) {
           compared.push(t);
           if (expected.get(t) !== args[0].toDataURL()) different.push(t);
         }
