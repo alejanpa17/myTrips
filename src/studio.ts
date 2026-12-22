@@ -21,6 +21,7 @@ import { defaults, type Options, type Sources } from "./config";
 import { framing, heading, revealAmount } from "./camera";
 import { bends, flightRadius } from "./travel";
 import { story, labelPill } from "./story";
+import { createOverlay } from "./overlay";
 import { vehicles } from "./vehicles";
 import { prepareTerrain, type Provider } from "./terrain";
 
@@ -117,17 +118,15 @@ export async function createStudio(canvas: HTMLCanvasElement) {
   const ink = document.createElement("canvas"),
     // Keep the atlas and text on the same raster path for seeks and sequential exports.
     ctx = ink.getContext("2d", { willReadFrequently: true })!;
-  perf?.setup(renderer.getContext() as WebGL2RenderingContext, ink);
-  const overlay = new T.CanvasTexture(ink);
-  overlay.generateMipmaps = false;
-  overlay.minFilter = T.LinearFilter;
+  perf?.setup(renderer.getContext() as WebGL2RenderingContext);
+  const overlay = createOverlay(ctx);
   const hud = new T.Mesh(
     back.geometry,
     new T.ShaderMaterial({
       vertexShader: quad,
       fragmentShader:
         "uniform sampler2D ink; varying vec2 uv0; void main(){gl_FragColor=texture2D(ink,uv0);}",
-      uniforms: { ink: { value: overlay } },
+      uniforms: { ink: { value: overlay.texture } },
       transparent: true,
       depthTest: false,
       depthWrite: false,
@@ -184,7 +183,7 @@ export async function createStudio(canvas: HTMLCanvasElement) {
     effects.texel.value.set(1 / w, 1 / h);
     ink.width = w;
     ink.height = h;
-    overlay.dispose();
+    overlay.resize();
     camera.aspect = w / h;
   }
   let lineIndex = 0;
@@ -694,6 +693,7 @@ export async function createStudio(canvas: HTMLCanvasElement) {
         o.reveal,
         o.altitude,
       ),
+      overlay.mark,
     );
     perf?.end("story()");
     perf?.start("label layout");
@@ -732,6 +732,12 @@ export async function createStudio(canvas: HTMLCanvasElement) {
         occupied.push([x, y, pill.width, pill.height]);
         ctx.globalAlpha = fade * 0.9;
         pill.paint(0, 0);
+        overlay.mark(
+          x - (pill.width / 2 + 12) * m,
+          y - (pill.height / 2 + 12) * m,
+          (pill.width + 24) * m,
+          (pill.height + 24) * m,
+        );
       }
       ctx.restore();
     }
@@ -743,7 +749,9 @@ export async function createStudio(canvas: HTMLCanvasElement) {
         if (!film.stops.some((p) => p.name === s.name && p.cc === s.cc))
           label(s, false);
     perf?.end("label layout");
-    overlay.needsUpdate = true;
+    perf?.start("overlay diff");
+    const full = overlay.prepare(!!theme.lights || !!perf?.fullOverlay);
+    perf?.end("overlay diff");
     perf?.passes();
     renderer.setRenderTarget(target);
     perf?.start("terrain pass");
@@ -752,6 +760,10 @@ export async function createStudio(canvas: HTMLCanvasElement) {
     perf?.count(renderer.info);
     renderer.setRenderTarget(null);
     perf?.start("scene pass");
+    perf?.start("overlay upload");
+    const pixels = overlay.upload(renderer, full);
+    perf?.end("overlay upload");
+    if (metrics) metrics.overlayPixels = pixels;
     renderer.render(scene, camera);
     perf?.end("scene pass");
     perf?.count(renderer.info);

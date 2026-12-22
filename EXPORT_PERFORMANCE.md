@@ -1,6 +1,55 @@
 # Travel Wrapped video export analysis
 
-**Implementation update, 22 December 2026.** The app now uses the 8,320-vertex mesh for every preview and export. See the [paired measurements](PERFORMANCE.md#shared-terrain-grid--22-december-2026). The study below describes the earlier renderer and its 30,012-vertex experimental option. The overlay experiment remains separate.
+**Implementation update, 22 December 2026.** The app now uses the [8,320-vertex mesh](PERFORMANCE.md#shared-terrain-grid--22-december-2026) and [partial overlay uploads](PERFORMANCE.md#partial-overlay-uploads--22-december-2026) for previews and exports. The study below describes the earlier renderer and its experimental options.
+
+## 4K60 encoder investigation · 22 December 2026
+
+The [364-frame partial overlay export](PERFORMANCE.md#partial-overlay-uploads--22-december-2026) took 96.68 s. Its export loop spent 54.07 s waiting for WebCodecs to accept more frames. This measures backpressure across the pipeline. Rendering, frame preparation and compression can all be in flight during that wait. The MP4 writer took 0.052 s in packet writes and 0.088 s in finalization.
+
+A separate Chromium media trace of a 26-frame export confirmed hardware acceleration on this laptop. The video accelerator initialized with `required_encoder_type: hardware`, 3840 × 2160 NV12 input, H.264 High, 60 fps and a target of 119,439,360 bits/s. It returned all 26 bitstreams. Forcing a hardware preference would duplicate the path observed here.
+
+### Isolating the work
+
+An isolated production build used the Madrid → Munich → Bangkok → Munich flight, Cinematic Atlas, 16:9, no music and the partial overlay renderer on the i7-1165G7 / Iris Xe laptop in Chromium 161.0.8219.4. After an eight-frame warm-up, each trial sampled frames 24–71 at 60 fps, starting at 0.40 s. All timings below include a final one-pixel WebGL read to wait for submitted rendering to complete. They exclude app startup, the export dialog and saving the file.
+
+| Work on the same 48 frames | Seconds |
+|---|---:|
+| Draw only, without creating video frames | 7.11 |
+| Draw and retain the video frames | 7.39, 8.16 |
+| Encode retained frames and finalize MP4, default quality | 5.19, 4.16, 3.05 |
+| Draw and encode together, default settings | 11.36, 12.61, 13.47 |
+
+Retained frames are a diagnostic control. Keeping a full 4K trip in memory would be expensive. The first replay in each session was slower, including when the order of quality and realtime modes was reversed. Avoid adding stage totals or treating the fastest replay as a forecast for the full export.
+
+### Alternatives tested
+
+| One change to the combined loop | Seconds | Observation |
+|---|---:|---|
+| Wait for `dequeue` instead of polling every 4 ms | 13.17 | No observed gain |
+| Raise pending request threshold from 5 to 12 | 11.06 | Final flush took 1.58 s versus 1.10–1.27 s in controls |
+| Use realtime latency mode | 12.38 | Within default run variation |
+| Lower target bitrate to 40 Mbps | 10.92, 13.44 | 3.73 MB versus 9.57 MB, with a different video stream |
+
+The default, queue and latency trials produced 48 packets with identical encoded payloads and timestamps in the first session. The examples are short and timings varied between sessions. Keep quality mode and the bounded queue. Choose a lower bitrate for file size only after checking image quality.
+
+### Rendering load and encoder throughput
+
+The [WebGL renderer](src/studio.ts) requests antialiasing when creating its context. Chromium reported four samples per pixel on this laptop. An isolated browser override requested zero samples, leaving the renderer settings in the app unchanged.
+
+| 48-frame measurement | 4× MSAA | No MSAA |
+|---|---:|---:|
+| Rendering only | 7.11 s | 5.69 s |
+| Rendering and encoding | 11.36–13.47 s | 9.04–10.57 s |
+| GPU timer across both rendering passes during export | 6.76–8.36 s | 4.62–5.38 s |
+| Time waiting for the encoder queue | 7.68–9.56 s | 5.22–6.58 s |
+
+Reducing rendering work also reduced the queue wait with the same encoder settings. These measurements overlap. The trace cannot separate every GPU driver wait, color conversion or hardware encoding operation.
+
+The full 364-frame flight took **69.25 s without MSAA**, compared with **96.68 s** in the earlier partial-overlay run with 4× MSAA. Both files decoded at 3840 × 2160 and 60 fps over 6.067 seconds. The GPU timer fell from 53.51 s to 31.55 s and queue wait fell from 54.07 s to 30.52 s. The 28.4% reduction in elapsed time is one comparison on this laptop.
+
+Across all 364 decoded frames FFmpeg reported mean SSIM of 0.9958 and a minimum of 0.9907. At 1.03 seconds the aircraft silhouette and route line showed more stair-stepping without MSAA. For a speed option, test disabling MSAA at 4K while keeping the existing quality setting available. Check thin lines in motion and compare preview and export before changing defaults.
+
+## Earlier export study
 
 22 December 2026 · Commit `c81fa6a` · Local measurements on an Intel Core i7-1165G7 with Iris Xe graphics and Chromium 161.0.8219.4
 

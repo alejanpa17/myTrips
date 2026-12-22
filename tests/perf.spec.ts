@@ -1,5 +1,56 @@
 import { test, expect } from "@playwright/test";
-import { ready } from "./helpers";
+import { ready, replaceTrip } from "./helpers";
+
+test("partial overlay uploads match full frames across jumps, fades and the closing card", async ({
+  page,
+}) => {
+  await page.goto("./?perf=1");
+  await expect(page.getByLabel("Play", { exact: true })).toBeEnabled();
+  await replaceTrip(page, "MAD > MUC > BKK > MUC");
+  await page.getByText("Style", { exact: true }).click();
+  await page.getByLabel("City labels").check();
+  await page.getByLabel("Country labels").check();
+  const seek = page.getByLabel("Timeline", { exact: true });
+  const times = [0.2, 0.6, 1.1, 2.4, 3.1, 4.4, 4.8, 5.1, 5.3, 6, 0.4, 2.1];
+  const full = await page.locator("canvas").evaluate((el) => {
+    const canvas = el as HTMLCanvasElement;
+    return canvas.width * canvas.height;
+  });
+  const read = () =>
+    page.evaluate(() => {
+      const api = (
+        window as unknown as {
+          __twPerf: { history: Record<string, number>[] };
+        }
+      ).__twPerf;
+      return api.history.at(-1)!;
+    });
+  const frames = new Map<number, string>();
+  let partial = 0;
+  for (const reference of [false, true]) {
+    await page.evaluate((enabled) => {
+      (
+        window as unknown as { __twPerf: { fullOverlay: boolean } }
+      ).__twPerf.fullOverlay = enabled;
+    }, reference);
+    for (const t of times) {
+      await seek.fill(String(t));
+      await expect.poll(async () => (await read()).time).toBe(t);
+      const { overlayPixels } = await read();
+      const pixels = await page
+        .locator("canvas")
+        .evaluate((el) => (el as HTMLCanvasElement).toDataURL());
+      if (reference) {
+        expect(overlayPixels).toBe(full);
+        expect(pixels === frames.get(t), `pixels at ${t}s`).toBe(true);
+      } else {
+        if (overlayPixels > 0 && overlayPixels < full) partial++;
+        frames.set(t, pixels);
+      }
+    }
+  }
+  expect(partial).toBeGreaterThan(4);
+});
 
 test("playback, pause and seeking share one terrain grid at every preview resolution", async ({
   page,

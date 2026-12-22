@@ -81,32 +81,16 @@ function monitor(params: URLSearchParams) {
     end,
     poll,
     history,
+    fullOverlay: params.get("fullOverlay") === "1",
     capture: false,
     rows: [] as Row[],
     scores: [] as number[],
     video: {} as Row,
-    setup(context: GL, ink: HTMLCanvasElement) {
+    setup(context: GL) {
       gl = context;
       pending = [];
       timer = gl.getExtension("EXT_disjoint_timer_query_webgl2");
       sync = !timer && params.get("finish") === "1";
-      // CanvasTexture.needsUpdate only sets a flag. Time the real WebGL call.
-      for (const name of ["texImage2D", "texSubImage2D"] as const) {
-        Object.defineProperty(gl, name, {
-          configurable: true,
-          value: new Proxy(gl[name] as Function, {
-            apply(fn, self, args) {
-              if (args.at(-1) !== ink) return Reflect.apply(fn, self, args);
-              start("overlay upload");
-              try {
-                return Reflect.apply(fn, self, args);
-              } finally {
-                end("overlay upload");
-              }
-            },
-          }),
-        });
-      }
     },
     beforeReact() {
       render = now();

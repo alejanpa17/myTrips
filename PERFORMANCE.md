@@ -1,5 +1,24 @@
 # Travel Wrapped playback performance
 
+## Partial overlay uploads · 22 December 2026
+
+The preview and exporter draw the overlay at output resolution. The app checks 128 × 128 pixel tiles around labels, markers, effects and the summary card, including their previous positions. Only tiles with changed pixels are uploaded. Settled card tiles skip the comparison until their contents change or another graphic overlaps them. A resize, night lights or dense coverage triggers a full upload. The first sparse frame after a dense frame also refreshes the whole texture.
+
+One paired 3840 × 2160, 60 fps export on the Intel Iris Xe laptop used the same silent Madrid → Munich → Bangkok → Munich flight and the 8,320-vertex grid. The full-upload build ran first. Both MP4 files decoded to 364 frames over 6.067 seconds. FFprobe reported identical H.264 packet checksums, timestamps and durations for all 364 packets.
+
+| Measurement | Full uploads | Partial uploads |
+|---|---:|---:|
+| Download click to start of download | 107.47 s | 96.68 s |
+| Overlay pixels uploaded | 3,019,161,600 | 200,232,960 |
+| Checking tiles | — | 26.71 s |
+| Upload calls including GPU waits | 95.30 s | 1.14 s |
+| Drawing all frames, including checks and uploads | 101.98 s | 34.88 s |
+| Waiting for the encoder queue | <0.01 s | 54.07 s |
+
+This run transferred 93.4% fewer overlay pixels and saved 10.79 seconds (10.0%) overall. Drawing and encoding overlap. Faster drawing left more time waiting for the encoder queue to drain. Timings depend on the machine, theme and route.
+
+For comparison, open `?perf=1&fullOverlay=1` to force full uploads, or `?perf=1` for the default behavior. Frame rows record `overlayPixels`, `overlay diff` and `overlay upload`. The diff includes canvas pixel reads. Upload timing covers the Three.js texture calls within the scene pass.
+
 ## Shared terrain grid · 22 December 2026
 
 Playback, paused frames, timeline seeks and exports now use a single mesh with 128 columns and 64 radial intervals. The 8,320 vertices and 16,384 triangles match the previous 540p playback grid. This reduces vertex count by 90.05% relative to the old 83,616-vertex grid. The former 360p export already used a smaller 28,556-vertex mesh. Output resolution, frame rate and elevation sources are unchanged. Expect less detail on mountain ridges.
@@ -17,7 +36,7 @@ The production build used 8,320 vertices on every frame of short H.264 exports a
 
 The same silent Madrid → Munich → Bangkok → Munich flight took **104.35 s** with the shared grid and **112.66 s** with the previous grid. That saved **8.31 s (7.4%)** in one pair of runs on the Iris Xe laptop, shared grid first. FFprobe decoded all 364 frames in each 3840 × 2160 H.264 file and confirmed evenly spaced timestamps over 6.067 s at 60 fps. The shared grid used 8,320 vertices on every frame and produced an 84.35 MB file at an average export speed of 3.49 frames per second.
 
-Terrain sampling and normals fell from 26.45 s to 3.50 s. Time inside WebGL calls that upload the full-screen overlay rose from 78.44 s to 93.04 s. These calls can include waits for earlier GPU work. The next experiment should update only changed regions of the overlay and check that moving labels leave no trails.
+Terrain sampling and normals fell from 26.45 s to 3.50 s. Time inside WebGL calls that upload the full-screen overlay rose from 78.44 s to 93.04 s. These calls can include waits for earlier GPU work. Both grid measurements predate partial overlay uploads.
 
 ## Previous playback benchmarks
 

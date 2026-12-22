@@ -27,6 +27,8 @@ const keys = [
   "map.update",
   "surface/relief sampling",
   "normals",
+  "overlay diff",
+  "overlayPixels",
   "overlay upload",
   "terrain pass",
   "scene pass",

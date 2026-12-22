@@ -10,6 +10,7 @@ import {
 import codes from "./flags.json";
 import { country } from "./places";
 import type { Options } from "./config";
+import type { MarkOverlay } from "./overlay";
 import type { PerspectiveCamera, Vector3 } from "three";
 
 export function drawFlag(
@@ -127,6 +128,7 @@ export function story(
   flags: ImageBitmap,
   orbit: boolean,
   reveal: number,
+  mark: MarkOverlay,
 ) {
   const { leg, finale: overview, distanceAlpha, highlight, intensity } = state;
   const m = Math.min(ctx.canvas.width, ctx.canvas.height) / 720;
@@ -135,6 +137,24 @@ export function story(
   const ink = "#fff",
     gold = o.theme.route;
   const occupied: Bounds[] = [];
+  // The collision boxes omit shadows, moving rings and parts of the card.
+  // Track the painted bounds separately, including antialiasing at the edges.
+  function cover(
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+    pad = 12,
+    stable?: string,
+  ) {
+    mark(
+      (x - width / 2 - pad) * m,
+      (y - height / 2 - pad) * m,
+      (width + 2 * pad) * m,
+      (height + 2 * pad) * m,
+      stable,
+    );
+  }
   ctx.save();
   ctx.scale(m, m);
   ctx.textAlign = "center";
@@ -202,6 +222,7 @@ export function story(
     );
     const y = 52 - 8 * (1 - intensity);
     label.paint(w / 2, y);
+    cover(w / 2, y, label.width, label.height);
     occupied.push([w / 2, y, label.width, label.height]);
     ctx.restore();
   }
@@ -229,6 +250,7 @@ export function story(
       ctx.shadowBlur = 5 * m;
       ctx.fillStyle = o.theme.labels;
       ctx.fillText(text, p.x, y);
+      cover(p.x, y, width, 34, 18);
       if (edge > 0) occupied.push([p.x, y, width, 34]);
       ctx.restore();
     }
@@ -285,6 +307,8 @@ export function story(
     ctx.shadowBlur = 5 * m;
     ctx.shadowOffsetY = 2 * m;
     circle(radius, gold, ink, 1.7);
+    const extent = landed && state.ring > 0 ? 50 : radius + 16;
+    cover(x, y, 2 * extent, 2 * extent, 0);
     ctx.restore();
     const alpha = appear * (active || orbit ? 1 : ending);
     if (alpha > 0) labels.push({ s, x, y, alpha, appear, radius });
@@ -310,6 +334,7 @@ export function story(
     ctx.save();
     ctx.globalAlpha = alpha * ease((edge - 5) / 20);
     pill.paint(x, location.y, 0.85 + 0.15 * appear);
+    cover(x, location.y, pill.width, pill.height);
     ctx.restore();
     occupied.push([x, location.y, pill.width, pill.height]);
   }
@@ -324,6 +349,26 @@ export function story(
     ctx.save();
     ctx.globalAlpha = show;
     box(x, y, width, height, 28);
+    // Once the card has settled only its counter animates. Keep checking
+    // the counter and any tiles crossed by markers behind the card.
+    const card =
+      show === 1
+        ? JSON.stringify([
+            title,
+            film.countries,
+            film.legs.length,
+            film.destinations.length,
+          ])
+        : undefined;
+    cover(x + width / 2, y + height / 2, width, height, 42, card);
+    if (card)
+      cover(
+        x + width / 2,
+        y + titleHeight + (roomy ? 59 : 36),
+        width,
+        roomy ? 80 : 64,
+        0,
+      );
     ctx.translate(x + width / 2, y);
     if (title) {
       ctx.fillStyle = ink;
