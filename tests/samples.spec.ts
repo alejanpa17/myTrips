@@ -4,8 +4,8 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import ffprobe from "@ffprobe-installer/ffprobe";
 import ffmpeg from "@ffmpeg-installer/ffmpeg";
 import { ready } from "./helpers";
-import themes from "../src/themes.json" with { type: "json" };
-import { timeline } from "../src/timeline";
+import themes from "@/data/themes.json" with { type: "json" };
+import { timeline } from "@/story/timeline";
 const route = [
   { lat: 47.27, lon: 11.4, mode: "plane", cc: "AT", name: "Innsbruck" },
   { lat: 46.5, lon: 12.14, mode: "plane", cc: "IT", name: "Cortina" },

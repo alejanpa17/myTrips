@@ -12,7 +12,7 @@ const directory =
   process.argv[3] ??
   "performance/" + (mode === "full" || mode === "compare" ? mode : "sample");
 const read = (file) => JSON.parse(fs.readFileSync(file, "utf8"));
-const themes = read("src/themes.json");
+const themes = read("src/data/themes.json");
 const track = JSON.parse(
   gunzipSync(fs.readFileSync("scripts/inn-prague.json.gz")),
 ).map(([lon, lat]) => ({ lon, lat }));

@@ -1,4 +1,4 @@
-import { perf } from "./perf";
+import { perf } from "@/perf/perf";
 import {
   useLayoutEffect,
   useCallback,
@@ -38,9 +38,9 @@ import {
   Info,
   CheckCircle2,
 } from "lucide-react";
-import { createStudio, type Studio } from "./studio";
-import { formatUnits, timeline, clamp, geo } from "./timeline";
-import { useRoads } from "./useRoads";
+import { createStudio, type Studio } from "@/render/studio";
+import { formatUnits, timeline, clamp, geo } from "@/story/timeline";
+import { useRoads } from "@/state/useRoads";
 import {
   configure,
   useStore,
@@ -49,16 +49,16 @@ import {
   redo,
   switchTo,
   restore,
-} from "./store";
-import { project } from "./config";
-import { filename } from "./routeFile";
-import { type DB, openDirectory } from "./directory";
-import { RoutePanel, Modal, Icon } from "./ui";
-import { AntiAliasing, Look, Settings } from "./options";
-import { vehicles } from "./vehicles";
-import { score } from "./audio";
+} from "@/state/store";
+import { project } from "@/state/config";
+import { filename } from "@/state/routeFile";
+import { type DB, openDirectory } from "@/search/directory";
+import { RoutePanel, Modal, Icon } from "@/ui/ui";
+import { AntiAliasing, Look, Settings } from "@/ui/options";
+import { vehicles } from "@/render/vehicles";
+import { score } from "@/export/audio";
 import "@fontsource-variable/manrope";
-import "./style.css";
+import "@/ui/style.css";
 
 const clock = (t: number) => {
   const ms = Math.round(t * 1000);
@@ -200,7 +200,7 @@ function App() {
     if (panel !== "Export video") return;
     const { width, height } = videoSize(o.aspect, resolution);
     async function prepare() {
-      const { checkVideo, encode } = await import("./export");
+      const { checkVideo, encode } = await import("@/export/export");
       const config = await checkVideo({
         width,
         height,

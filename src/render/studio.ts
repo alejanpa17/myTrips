@@ -1,4 +1,4 @@
-import { perf } from "./perf";
+import { perf } from "@/perf/perf";
 import * as T from "three";
 import { Vector3 as V } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
@@ -14,13 +14,13 @@ import {
   ease,
   rad,
   type Film,
-} from "./timeline";
+} from "@/story/timeline";
 import { earth, quad, sky, post, Relief } from "./earth";
 import { loadAtlas } from "./atlas";
-import { defaults, type Options, type Sources } from "./config";
+import { defaults, type Options, type Sources } from "@/state/config";
 import { framing, heading, revealAmount } from "./camera";
-import { bends, flightRadius } from "./travel";
-import { story, labelPill } from "./story";
+import { bends, flightRadius } from "@/story/travel";
+import { story, labelPill } from "@/story/story";
 import { createOverlay } from "./overlay";
 import { vehicles } from "./vehicles";
 import { prepareTerrain, type Provider } from "./terrain";

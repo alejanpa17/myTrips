@@ -1,4 +1,4 @@
-import type { Point, Stop } from "./timeline";
+import type { Point, Stop } from "@/story/timeline";
 
 export type Place = Stop & {
   kind: "City" | "Airport" | "Country" | "Coordinates" | "Online";

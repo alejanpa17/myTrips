@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Sources } from "./config";
-import type { Stop } from "./timeline";
+import type { Stop } from "@/story/timeline";
 import { needsRoad, resolveRoads } from "./routing";
 
 export function useRoads(stops: Stop[], settings: Sources, ready: boolean) {

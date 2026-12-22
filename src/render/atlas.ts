@@ -1,7 +1,7 @@
 import { PMTiles, FileSource } from "pmtiles";
 import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
-import type { Point } from "./timeline";
+import type { Point } from "@/story/timeline";
 export type Country = Point & {
   name: string;
   id: string;

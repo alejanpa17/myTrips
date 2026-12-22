@@ -17,7 +17,7 @@ The [smoke run](https://github.com/alejanpa17/myTrips/actions/runs/51163212062) 
 ## Step 2 · Formatting and linting
 
 - [x] [`ea30605`](https://github.com/alejanpa17/myTrips/commit/ea306059eb143b164d1782471a832802cd157b3c) · `style: format with prettier` changed nine files in a formatting-only commit.
-- [x] `chore: enforce formatting, lint and stricter TypeScript checks` adds the tools, fixes the reported issues and runs the checks before unit tests in CI.
+- [x] [`3be0a1b`](https://github.com/alejanpa17/myTrips/commit/3be0a1bd7932b5af7435a7787715c7944b517ccf) · `chore: enforce formatting, lint and stricter TypeScript checks` adds the tools, fixes the reported issues and runs the checks before unit tests in CI.
 - [x] Enable `noImplicitOverride` and `noFallthroughCasesInSwitch`.
 - [x] Measure `noUncheckedIndexedAccess` with `npx tsc --noEmit --noUncheckedIndexedAccess --pretty false`. Deferred after 449 diagnostics in 38 files, including 326 in application code and 123 in tests. Resolving these safely requires checking indexing assumptions throughout the renderer, data processing and tests.
 
@@ -25,11 +25,22 @@ A clean `npm ci` keeps the app compiler at TypeScript 7.1.2. The lint workspace 
 
 The full local Playwright run passed all 27 tests. FFprobe matched stream dimensions, frame counts, durations and all 619 H.264 packet hashes and timestamps against the Step 1 files for both Evenes orientations, the Bangkok round trip and the Innsbruck–Prague road trip.
 
+The [Step 2 run](https://github.com/alejanpa17/myTrips/actions/runs/51176510870) passed both jobs and skipped deployment.
+
+## Step 3 · Source folders and imports
+
+- [x] `refactor: organize source modules by responsibility` moves all 42 files with `git mv` into `app`, `ui`, `render`, `story`, `search`, `export`, `state`, `data` and `perf`. All eight unit test files stay beside their modules.
+- [x] Map `@/` to `src/` in TypeScript and the Vite config shared by Vitest. Update cross-folder imports, Playwright, the HTML entry point, data scripts, Prettier exclusions and documentation links.
+- [x] Check all moved files against Step 2 after normalizing paths and formatting. No logic changes or stale source paths were found.
+
+Both workers moved with their callers. Their production bundles and the CSS matched Step 2 byte for byte. All 375 entries in the generated service worker cache list exist, including all ten built assets. The flag and region scripts reproduced the same 278 codes and 58 region IDs in the same order in a temporary directory. Their compact JSON differs only in whitespace. The flag atlas matched byte for byte.
+
+Formatting, lint, type checking, 50 unit tests, the production build and all 27 Playwright tests passed locally. The browser suite took 3.1 minutes. Across all 17 regenerated MP4s, FFprobe confirmed identical dimensions, frame rates, frame counts, durations and all 1,823 encoded video packet hashes and timestamps against Step 2. The offline 1080p test matched the preview at all 20 sampled times.
+
 See the [branch runs](https://github.com/alejanpa17/myTrips/actions/workflows/pages.yml?query=branch%3Arefactor%2Frepo-cleanup) for browser results and the deployment guard on each revision.
 
 ## Remaining steps
 
-- [ ] 3. Source folder moves and imports
 - [ ] 4. Documentation layout and link checks
 - [ ] 5. Component and renderer splits with export parity checks
 - [ ] 6. Unit test gaps and coverage

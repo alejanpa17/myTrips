@@ -1,5 +1,5 @@
-import type { Country } from "./atlas";
-import type { Point } from "./timeline";
+import type { Country } from "@/render/atlas";
+import type { Point } from "@/story/timeline";
 
 // PMTiles paths have already been split at the antimeridian and unprojected
 // into the 4096 x 2048 equirectangular atlas. Even-odd fill preserves holes.

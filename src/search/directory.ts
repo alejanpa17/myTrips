@@ -1,4 +1,4 @@
-import type { Point } from "./timeline";
+import type { Point } from "@/story/timeline";
 import type { Place } from "./places";
 type Label = Point & { name: string; cc: string };
 type Callback = (lists: Place[][], partial: boolean) => void;

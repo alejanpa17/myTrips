@@ -1,4 +1,4 @@
-import type { Point } from "./timeline";
+import type { Point } from "@/story/timeline";
 import { fold, valid, type Place } from "./places";
 
 export type Metadata = {

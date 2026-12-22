@@ -2,7 +2,7 @@
 
 ## GPU overlays · 22 December 2026
 
-Preview and export calculate positions, collisions, animation progress and opacity on every frame. [The overlay renderer](src/overlay.ts) draws labels and flags into small textures on first use. Three.js moves, scales and fades them as the camera moves. The overview panel, its text and flags, and the distance digits are cached separately. Two instanced draws handle stop markers and rings, and night lights.
+Preview and export calculate positions, collisions, animation progress and opacity on every frame. [The overlay renderer](/src/render/overlay.ts) draws labels and flags into small textures on first use. Three.js moves, scales and fades them as the camera moves. The overview panel, its text and flags, and the distance digits are cached separately. Two instanced draws handle stop markers and rings, and night lights.
 
 The cache retains up to 8,388,608 pixels after each frame, about 32 MiB of RGBA texture data plus the canvas backing stores. A resize clears the cache. Content and style changes select new textures. On a dense frame the renderer can exceed the budget temporarily, then releases the least recently used textures.
 
@@ -92,7 +92,7 @@ The remaining sections describe the original build and measurements before optim
 
 ## Verdict
 
-**The editor was CPU-bound on this laptop. Rebuilding the terrain and calculating its normals took 89% of the time between draws.** Across 7,447 measured intervals, the mean was 113.12 ms. Constructing the terrain rings and sampling elevations took 54.34 ms, and computing normals took 46.38 ms. GPU work averaged 10.25 ms and overlapped CPU work. On the flight, moving from 540p to 1080p increased GPU time from 4.05 to 9.94 ms, while terrain time stayed at 94.83 and 94.90 ms. That left playback at 9.87 and 9.28 fps respectively. The strongest candidate for the first optimization is the terrain update in [earth.ts](src/earth.ts) and [terrain.ts](src/terrain.ts). No optimization was applied.
+**The editor was CPU-bound on this laptop. Rebuilding the terrain and calculating its normals took 89% of the time between draws.** Across 7,447 measured intervals, the mean was 113.12 ms. Constructing the terrain rings and sampling elevations took 54.34 ms, and computing normals took 46.38 ms. GPU work averaged 10.25 ms and overlapped CPU work. On the flight, moving from 540p to 1080p increased GPU time from 4.05 to 9.94 ms, while terrain time stayed at 94.83 and 94.90 ms. That left playback at 9.87 and 9.28 fps respectively. The strongest candidate for the first optimization is the terrain update in [earth.ts](/src/render/earth.ts) and [terrain.ts](/src/render/terrain.ts). No optimization was applied.
 
 ## What was measured
 
@@ -102,7 +102,7 @@ The remaining sections describe the original build and measurements before optim
 
 ## Why changing preview resolution has a small effect
 
-The [mesh selection](src/earth.ts) uses the smaller geometry only when the short side is **below 540 pixels**. Every selectable preview therefore uses the 416 × 201 vertex grid, or 83,616 positions and 166,400 triangles. A change in the camera basis or distance invalidates the previous shape. During motion, the CPU regenerates the positions with elevation samples and recomputes vertex normals. Halving each image dimension leaves that work intact.
+The [mesh selection](/src/render/earth.ts) uses the smaller geometry only when the short side is **below 540 pixels**. Every selectable preview therefore uses the 416 × 201 vertex grid, or 83,616 positions and 166,400 triangles. A change in the camera basis or distance invalidates the previous shape. During motion, the CPU regenerates the positions with elevation samples and recomputes vertex normals. Halving each image dimension leaves that work intact.
 
 - **Flight, cases 1–4.** GPU time rose monotonically as pixels quadrupled. CPU time spent uploading the overlay rose from 2.28 to 8.10 ms. Terrain time varied by only 2.40 ms across all four resolutions. The endpoint FPS difference was 0.59, about 6%. The three 540p runs ranged from 8.59 to 9.96 fps, overlapping the 1080p range of 8.79 to 9.38. The small FPS difference is within observed run variability.
 - **Car, cases 5–8.** GPU time rose from 6.74 to 18.12 ms. Playback fell from 9.61 to 8.42 fps between the endpoints, but 900p was slower than 1080p. Terrain took 111.88 ms at 900p and 99.35 ms at 1080p. The data cannot attribute that CPU variation to resolution.

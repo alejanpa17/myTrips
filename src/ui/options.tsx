@@ -7,12 +7,12 @@ import {
   themes,
   type Options,
   type Sources,
-} from "./config";
-import { defaultMotion } from "./timeline";
-import { endpoints } from "./routing";
-import { change, configure, useStore } from "./store";
+} from "@/state/config";
+import { defaultMotion } from "@/story/timeline";
+import { endpoints } from "@/state/routing";
+import { change, configure, useStore } from "@/state/store";
 import { Modal } from "./ui";
-import type { Studio } from "./studio";
+import type { Studio } from "@/render/studio";
 export function Slider({
   label,
   value,

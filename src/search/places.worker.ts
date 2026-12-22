@@ -1,6 +1,6 @@
 import { lookup, shardId } from "./gazetteer";
 import { type Place, stopOf } from "./places";
-import type { Point } from "./timeline";
+import type { Point } from "@/story/timeline";
 
 let base: string;
 let firstInstall: Cache | undefined;

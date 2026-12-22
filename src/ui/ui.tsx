@@ -25,7 +25,7 @@ import {
   type Point,
   type Stop,
   flying,
-} from "./timeline";
+} from "@/story/timeline";
 import {
   country,
   stopOf,
@@ -35,17 +35,17 @@ import {
   valid,
   reorder,
   importTrip,
-} from "./places";
-import { vehicles } from "./vehicles";
-import { change, useStore, switchTo } from "./store";
+} from "@/search/places";
+import { vehicles } from "@/render/vehicles";
+import { change, useStore, switchTo } from "@/state/store";
 import {
   exportRoute,
   readProject,
   routeFormats,
   type RouteFormat,
-} from "./routeFile";
+} from "@/state/routeFile";
 
-import type { DB } from "./directory";
+import type { DB } from "@/search/directory";
 import { DestinationSearch, optionName, Flag } from "./DestinationSearch";
 
 export function Icon({

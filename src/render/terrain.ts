@@ -1,7 +1,7 @@
-import { clamp, geo, rad, R, type Film, type Point } from "./timeline";
-import type { Sources } from "./config";
+import { clamp, geo, rad, R, type Film, type Point } from "@/story/timeline";
+import type { Sources } from "@/state/config";
 import type { Vector3 } from "three";
-import ids from "./regions.json";
+import ids from "@/data/regions.json";
 const localTiles = new Set(ids);
 export interface Provider {
   sample(p: Point): number;

@@ -4,7 +4,7 @@
 
 The export dialog starts the H.264 capability check as soon as the settings are available. Download awaits the same check. Changing resolution or frame rate starts a new check. The first call took 1.21 s in a separate startup trace, so opening the dialog and immediately starting the download can still incur part of this wait.
 
-The [studio](src/studio.ts) hides the preview and draws the prepared scene with a dedicated Three.js renderer on an OffscreenCanvas. The export runs on the main thread. The second WebGL context has its own GPU resources and needs an initial upload. The first draw took 340 ms in the offscreen run and 5.5 ms on repeat. The app shrinks the export drawing buffer between runs and disposes both renderers when the studio closes. Devices that cannot create the second context use the hidden preview canvas.
+The [studio](/src/render/studio.ts) hides the preview and draws the prepared scene with a dedicated Three.js renderer on an OffscreenCanvas. The export runs on the main thread. The second WebGL context has its own GPU resources and needs an initial upload. The first draw took 340 ms in the offscreen run and 5.5 ms on repeat. The app shrinks the export drawing buffer between runs and disposes both renderers when the studio closes. Devices that cannot create the second context use the hidden preview canvas.
 
 One first export and one repeat per build used the silent Madrid → Munich → Bangkok → Munich flight, 16:9 Cinematic Atlas, 3840 × 2160 at 60 fps, Fast anti-aliasing, Chromium 161 and Intel Iris Xe. Each measurement starts at the Download MP4 click and ends when the browser starts downloading. The dialog was open long enough for the new capability check to finish before the click.
 
@@ -36,7 +36,7 @@ All four H.264 files decoded to 364 frames over 6.067 seconds. For the first pai
 
 ## CanvasSource · 22 December 2026
 
-The [exporter](src/export.ts) now awaits Mediabunny `CanvasSource.add(n / fps, 1 / fps)` after drawing each frame. CanvasSource manages frame lifetimes, WebCodecs backpressure and packet writes. The app still selects the H.264 profile, target bitrate, quality mode and two-second keyframe interval. It cancels unfinished output when rendering stops or fails. The optional AAC track closes after receiving the soundtrack.
+The [exporter](/src/export/export.ts) now awaits Mediabunny `CanvasSource.add(n / fps, 1 / fps)` after drawing each frame. CanvasSource manages frame lifetimes, WebCodecs backpressure and packet writes. The app still selects the H.264 profile, target bitrate, quality mode and two-second keyframe interval. It cancels unfinished output when rendering stops or fails. The optional AAC track closes after receiving the soundtrack.
 
 The performance monitor records `canvasAdd` for the combined capture, encoding submission and backpressure time. `finalize` includes the encoder flush and MP4 finalization. The earlier separate queue and mux timings below describe the previous implementation.
 
@@ -84,7 +84,7 @@ The default, queue and latency trials produced 48 packets with identical encoded
 
 ### Rendering load and encoder throughput
 
-The [WebGL renderer](src/studio.ts) requests antialiasing when creating its context. Chromium reported four samples per pixel on this laptop. An isolated browser override requested zero samples, leaving the renderer settings in the app unchanged.
+The [WebGL renderer](/src/render/studio.ts) requests antialiasing when creating its context. Chromium reported four samples per pixel on this laptop. An isolated browser override requested zero samples, leaving the renderer settings in the app unchanged.
 
 | 48-frame measurement                                 |       4× MSAA |      No MSAA |
 | ---------------------------------------------------- | ------------: | -----------: |
@@ -128,13 +128,13 @@ The flight was Madrid → Munich → Bangkok → Munich. A default export contai
 
 Users can choose **720p30** for a quick review or **1080p24** to keep the pixel dimensions. The latter creates 146 frames instead of 182 and changes motion smoothness. The single runs are directional. The two lighter grids were experiments in a separate build.
 
-[The grid selector](src/earth.ts#L218) uses 83,616 vertices for normal exports at 720p, 1080p and 2160p. The experiments used 51,520 and 30,012 vertices. The latter matches 1080p playback. [The terrain loop](src/terrain.ts#L236) converts every vertex to latitude and longitude and samples its height, then [the normal calculation](src/terrain.ts#L171) processes the triangles. The current cache skips work when the mesh and camera parameters match, which rarely happens while the camera moves.
+[The grid selector](/src/render/earth.ts#L218) uses 83,616 vertices for normal exports at 720p, 1080p and 2160p. The experiments used 51,520 and 30,012 vertices. The latter matches 1080p playback. [The terrain loop](/src/render/terrain.ts#L236) converts every vertex to latitude and longitude and samples its height, then [the normal calculation](/src/render/terrain.ts#L171) processes the triangles. The current cache skips work when the mesh and camera parameters match, which rarely happens while the camera moves.
 
 On the road test, the 30,012-vertex grid saved only **7%** (7.51 → 6.97 s). Terrain work fell from 3.18 to 1.52 s, but the overlay upload and other WebGL calls took longer. For close-ups, favor full detail until mountain outlines, vehicles and routes have been checked for clipping. Reducing the number of vertices changes the surface even at identical output resolution.
 
 ### Session B · Uploading labels and flags
 
-[The studio](src/studio.ts#L117) requests a 2D context with `willReadFrequently: true`, redraws the overlay and marks its full-size texture for upload on each frame. The [HTML canvas standard](https://html.spec.whatwg.org/multipage/canvas.html#concept-canvas-will-read-frequently) describes this flag as a readback optimization. The alternative used a second canvas at the same resolution with the flag set to false. The browser chose the rendering backend. Both paths drew the same content.
+[The studio](/src/render/studio.ts#L117) requests a 2D context with `willReadFrequently: true`, redraws the overlay and marks its full-size texture for upload on each frame. The [HTML canvas standard](https://html.spec.whatwg.org/multipage/canvas.html#concept-canvas-will-read-frequently) describes this flag as a readback optimization. The alternative used a second canvas at the same resolution with the flag set to false. The browser chose the rendering backend. Both paths drew the same content.
 
 The same laptop and Chromium build ran much slower in this session. The reason is unknown. Use each session's own control. The percentages below cannot be added to the terrain gains above.
 
@@ -172,8 +172,8 @@ For release validation, use the same timed route for each comparison. Test a clo
 
 ## How to read the measurements
 
-The study used a separate Vite production build, Playwright Chromium, local data and the existing [performance monitor](src/perf.ts). Timings span the Download MP4 click through the programmatic download click. They include rendering, encoding and MP4 finalization. They exclude app startup, route preparation and writing the file to disk. One warm-up export was excluded per session. Flight variants rotated order across three passes. The collector checked frame counts, timestamps and page visibility.
+The study used a separate Vite production build, Playwright Chromium, local data and the existing [performance monitor](/src/perf/perf.ts). Timings span the Download MP4 click through the programmatic download click. They include rendering, encoding and MP4 finalization. They exclude app startup, route preparation and writing the file to disk. One warm-up export was excluded per session. Flight variants rotated order across three passes. The collector checked frame counts, timestamps and page visibility.
 
-The WebGL timer and CPU measurements overlap. An upload call can include waiting for prior GPU work. Its measured duration does not establish that all of that time went into copying pixels. Encoder submission also overlaps other work. The queue timer measures explicit waiting in [the export loop](src/export.ts#L107). [WebCodecs queue size](https://developer.mozilla.org/en-US/docs/Web/API/VideoEncoder/encodeQueueSize) counts pending requests. Browser acceleration was available, but the actual H.264 backend was not independently confirmed.
+The WebGL timer and CPU measurements overlap. An upload call can include waiting for prior GPU work. Its measured duration does not establish that all of that time went into copying pixels. Encoder submission also overlaps other work. The queue timer measures explicit waiting in [the export loop](/src/export/export.ts#L107). [WebCodecs queue size](https://developer.mozilla.org/en-US/docs/Web/API/VideoEncoder/encodeQueueSize) counts pending requests. Browser acceleration was available, but the actual H.264 backend was not independently confirmed.
 
 These are short, silent exports on one machine. The tests do not establish throughput for 4K, 60 fps, long projects, music, mobile devices or other browsers. The historical [playback study](PERFORMANCE.md) used different motion defaults and a 350-frame flight workload.

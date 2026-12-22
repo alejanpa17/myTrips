@@ -1,7 +1,7 @@
 import { CanvasTexture, Vector3, Vector4 } from "three";
-import { geo, rad } from "./timeline";
+import { geo, rad } from "@/story/timeline";
 import type { Atlas } from "./atlas";
-import type { Options } from "./config";
+import type { Options } from "@/state/config";
 
 export function vectorPaths(groups: Float32Array[][]) {
   return groups.map((paths) => {

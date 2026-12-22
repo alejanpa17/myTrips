@@ -41,4 +41,4 @@ if (args.length)
     "-fsSL",
     ...args,
   ]);
-writeFileSync("src/regions.json", JSON.stringify([...ids]));
+writeFileSync("src/data/regions.json", JSON.stringify([...ids]));

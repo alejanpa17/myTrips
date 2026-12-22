@@ -32,7 +32,7 @@ try {
   );
   writeFileSync("public/flags.png", Buffer.from(data, "base64"));
   writeFileSync(
-    "src/flags.json",
+    "src/data/flags.json",
     JSON.stringify(names.map((n) => n.slice(0, -4).toUpperCase())),
   );
 } finally {

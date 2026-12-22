@@ -1,12 +1,12 @@
-import { perf } from "./perf";
+import { perf } from "@/perf/perf";
 import * as T from "three";
-import { countryLookup } from "./countries";
+import { countryLookup } from "@/search/countries";
 import { highlightMask } from "./highlight";
 import { inset, vectorPaths } from "./inset";
 import { rings, updateNormals, type Provider } from "./terrain";
-import type { Options } from "./config";
+import type { Options } from "@/state/config";
 import type { Atlas } from "./atlas";
-import { clamp, rad, R, type Point } from "./timeline";
+import { clamp, rad, R, type Point } from "@/story/timeline";
 export class Relief {
   constructor(public samples: Uint16Array) {}
   sample(p: Point) {

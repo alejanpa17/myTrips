@@ -7,10 +7,10 @@ import {
   type Options,
   type Project,
 } from "./config";
-import { valid } from "./places";
+import { valid } from "@/search/places";
 import { profile } from "./routing";
-import { vehicles } from "./vehicles";
-import { type Point, type Stop } from "./timeline";
+import { vehicles } from "@/render/vehicles";
+import { type Point, type Stop } from "@/story/timeline";
 
 const format = "Travel Wrapped",
   version = 1;

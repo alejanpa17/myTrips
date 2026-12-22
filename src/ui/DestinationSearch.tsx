@@ -1,10 +1,10 @@
 import { useState, useRef, useEffect } from "react";
 import { get, set } from "idb-keyval";
 import { Search, Plus, Crosshair, Globe2 } from "lucide-react";
-import { country, stopOf, valid, type Place } from "./places";
-import type { Stop } from "./timeline";
-import type { DB } from "./directory";
-import type { Sources } from "./config";
+import { country, stopOf, valid, type Place } from "@/search/places";
+import type { Stop } from "@/story/timeline";
+import type { DB } from "@/search/directory";
+import type { Sources } from "@/state/config";
 
 export function Flag({ cc }: { cc: string }) {
   const [failed, set] = useState(false);

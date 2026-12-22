@@ -3,11 +3,11 @@ import { readFileSync } from "node:fs";
 import { PMTiles, FileSource } from "pmtiles";
 import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
-import { countryLookup } from "./countries";
+import { countryLookup } from "@/search/countries";
 import { timeline, unit, distanceUnits, type Stop } from "./timeline";
 import { aboveDot, distanceText } from "./story";
-import { framing, heading, revealAmount } from "./camera";
-import type { Country } from "./atlas";
+import { framing, heading, revealAmount } from "@/render/camera";
+import type { Country } from "@/render/atlas";
 const stops: Stop[] = [
   {
     name: "Madrid",

@@ -1,9 +1,9 @@
 import { test, expect } from "vitest";
 import { defaults, project, restoreOptions, themes } from "./config";
-import { sample, timeline, type Stop } from "./timeline";
+import { sample, timeline, type Stop } from "@/story/timeline";
 import { exportRoute, filename, readProject, projectData } from "./routeFile";
-import { split } from "./places";
-import { framing } from "./camera";
+import { split } from "@/search/places";
+import { framing } from "@/render/camera";
 
 test("new defaults and resets preserve explicitly saved settings on restore", () => {
   expect(project()).toMatchObject({

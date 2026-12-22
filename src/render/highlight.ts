@@ -1,5 +1,5 @@
 import { CanvasTexture, Vector4, type Vector3 } from "three";
-import { geo, rad } from "./timeline";
+import { geo, rad } from "@/story/timeline";
 import type { Country } from "./atlas";
 
 // A mask in longitude/latitude is sampled by the terrain shader itself.

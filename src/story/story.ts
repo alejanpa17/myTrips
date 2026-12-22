@@ -6,10 +6,10 @@ import {
   type Film,
   type Stop,
 } from "./timeline";
-import codes from "./flags.json";
-import { country } from "./places";
-import type { Options } from "./config";
-import type { Overlay } from "./overlay";
+import codes from "@/data/flags.json";
+import { country } from "@/search/places";
+import type { Options } from "@/state/config";
+import type { Overlay } from "@/render/overlay";
 import type { PerspectiveCamera, Vector3 } from "three";
 
 export function drawFlag(

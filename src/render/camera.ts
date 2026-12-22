@@ -1,5 +1,14 @@
 import { Vector3 as V } from "three";
-import { arc, clamp, ease, mix, rad, unit, R, type Film } from "./timeline";
+import {
+  arc,
+  clamp,
+  ease,
+  mix,
+  rad,
+  unit,
+  R,
+  type Film,
+} from "@/story/timeline";
 type Leg = Film["legs"][number];
 const pole = new V(0, 1, 0);
 function eastAt(p: V) {

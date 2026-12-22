@@ -1,7 +1,7 @@
 import { get, set } from "idb-keyval";
 import type { Sources } from "./config";
-import type { Stop, Point } from "./timeline";
-import { valid } from "./places";
+import type { Stop, Point } from "@/story/timeline";
+import { valid } from "@/search/places";
 const service = "https://routing.openstreetmap.de/routed-";
 export const endpoints = {
   routing: service + "car",

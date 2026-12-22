@@ -7,7 +7,7 @@ import {
   type Project,
   type Sources,
 } from "./config";
-import { sample, type Stop } from "./timeline";
+import { sample, type Stop } from "@/story/timeline";
 const demo: Stop[] = [
   ...sample,
   {

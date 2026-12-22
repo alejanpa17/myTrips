@@ -1,5 +1,5 @@
-import { clamp, defaultMotion, sample, type Stop } from "./timeline";
-import presets from "./themes.json";
+import { clamp, defaultMotion, sample, type Stop } from "@/story/timeline";
+import presets from "@/data/themes.json";
 export const themes = presets.map((t) => ({
   ...t,
   labelTint: t.style === 4 ? "#fffdf6" : "#08172c",

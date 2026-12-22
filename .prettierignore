@@ -13,8 +13,8 @@ public/third-party.txt
 # Reference data and benchmark results
 public/places.json
 public/villages/
-src/flags.json
-src/regions.json
-src/themes.json
+src/data/flags.json
+src/data/regions.json
+src/data/themes.json
 performance/
 docs/performance/data/

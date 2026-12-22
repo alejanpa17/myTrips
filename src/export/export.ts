@@ -1,4 +1,4 @@
-import { perf } from "./perf";
+import { perf } from "@/perf/perf";
 import {
   CanvasSource,
   Output,

@@ -1,6 +1,6 @@
 import { test, expect, vi } from "vitest";
 import { routingClient, profile } from "./routing";
-import { sample, type Point } from "./timeline";
+import { sample, type Point } from "@/story/timeline";
 import { sources } from "./config";
 const [a, start] = sample;
 const b = { ...start, mode: "car" };

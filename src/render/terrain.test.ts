@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { Terrarium, rings, updateNormals } from "./terrain";
 import { BufferAttribute, BufferGeometry, Vector3 } from "three";
-import { geo, unit } from "./timeline";
+import { geo, unit } from "@/story/timeline";
 
 test("bilinear samples span tile seams and wrap around the date line", () => {
   const tiles = new Map<number, Float32Array>();
