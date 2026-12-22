@@ -201,42 +201,19 @@ export function earth(texture: T.Texture, depth: T.Texture, data: Atlas) {
     lights: { value: 0 },
     ao: { value: 0 },
   };
-  function geometry(cols: number, rows: number) {
-    const mesh = rings(cols, rows);
-    const g = new T.BufferGeometry();
-    const pos = new T.BufferAttribute(mesh.array, 3);
-    const normal = new T.BufferAttribute(mesh.normals, 3);
-    g.setIndex(new T.BufferAttribute(mesh.indices, 1));
-    g.setAttribute("normal", normal);
-    g.setAttribute("position", pos);
-    g.boundingSphere = new T.Sphere(new T.Vector3(), 1.1);
-    return { g, pos, mesh, normal };
-  }
-  const high = geometry(416, 200);
-  // Keep the original still/export grids. Only allocate a motion grid when used.
-  const grids = new Map<number, ReturnType<typeof geometry>>();
-  function grid(short: number, playback: boolean) {
-    if (!playback && short >= 540) return high;
-    const cols = !playback
-      ? 236
-      : short <= 540
-        ? 128
-        : short <= 720
-          ? 160
-          : short <= 900
-            ? 200
-            : 244;
-    let entry = grids.get(cols);
-    if (!entry) {
-      entry = geometry(cols, playback ? cols / 2 : 120);
-      grids.set(cols, entry);
-    }
-    return entry;
-  }
+  // Preview, seeks and exports share one terrain mesh at every resolution.
+  const mesh = rings();
+  const geometry = new T.BufferGeometry();
+  const pos = new T.BufferAttribute(mesh.array, 3);
+  const normalAttribute = new T.BufferAttribute(mesh.normals, 3);
+  geometry.setIndex(new T.BufferAttribute(mesh.indices, 1));
+  geometry.setAttribute("normal", normalAttribute);
+  geometry.setAttribute("position", pos);
+  geometry.boundingSphere = new T.Sphere(new T.Vector3(), 1.1);
   let previousShape = "",
     previousRelief: Provider | undefined;
   const object = new T.Mesh(
-    high.g,
+    geometry,
     new T.ShaderMaterial({
       vertexShader: vertex,
       fragmentShader: fragment,
@@ -255,16 +232,12 @@ export function earth(texture: T.Texture, depth: T.Texture, data: Atlas) {
     up: T.Vector3,
     distance: number,
     relief: Provider,
-    short: number,
-    playback: boolean,
   ) {
     const t = o.theme;
     uniforms.strength.value = strength;
     uniforms.accent.value.copy(rgb(t.visited));
     if (strength > 0) mask.update(highlights, normal, distance);
-    const { g, pos, mesh, normal: normalAttribute } = grid(short, playback);
     const shape = [
-      g.id,
       ...normal.toArray(),
       ...east.toArray(),
       ...up.toArray(),
@@ -278,7 +251,6 @@ export function earth(texture: T.Texture, depth: T.Texture, data: Atlas) {
       perf?.start("surface/relief sampling");
       mesh.update(normal, east, up, distance, relief, t.relief);
       perf?.end("surface/relief sampling");
-      object.geometry = g;
       pos.needsUpdate = true;
       perf?.start("normals");
       updateNormals(mesh.array, mesh.indices, mesh.normals);

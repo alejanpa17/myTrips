@@ -1,17 +1,14 @@
 import { test, expect } from "@playwright/test";
 import { ready } from "./helpers";
 
-test("playback switches grids and pause restores the same full-detail pixels", async ({
+test("playback, pause and seeking share one terrain grid at every preview resolution", async ({
   page,
 }) => {
   await page.goto("./?perf=1");
-  await expect(page.getByLabel("Play", { exact: true })).toBeEnabled();
-  for (const [short, columns] of [
-    [540, 128],
-    [720, 160],
-    [900, 200],
-    [1080, 244],
-  ]) {
+  const play = page.getByLabel("Play", { exact: true });
+  const timeline = page.getByLabel("Timeline", { exact: true });
+  await expect(play).toBeEnabled();
+  for (const short of [540, 720, 900, 1080]) {
     await page.getByLabel("Settings", { exact: true }).click();
     await page.getByLabel("Preview resolution").selectOption(String(short));
     await page.getByText("Save settings").click();
@@ -19,42 +16,41 @@ test("playback switches grids and pause restores the same full-detail pixels", a
       "height",
       String(short),
     );
-    const result = await page.evaluate(async () => {
-      const { history } = (
-        window as unknown as { __twPerf: { history: Record<string, number>[] } }
-      ).__twPerf;
-      const frame = () => history.at(-1)!;
-      const canvas = document.querySelector("canvas")!;
-      const raf = window.requestAnimationFrame.bind(window);
-      const settle = () =>
-        new Promise<void>((done) => raf(() => raf(() => done())));
-      await settle();
-      const before = canvas.toDataURL(),
-        full = frame().triangles;
-      // Hold the playhead fixed so a change in time cannot trigger the redraw.
-      window.requestAnimationFrame = () => 0;
-      try {
-        document
-          .querySelector<HTMLButtonElement>('[aria-label="Play"]')!
-          .click();
-        await settle();
-        const moving = frame().triangles;
-        document
-          .querySelector<HTMLButtonElement>('[aria-label="Pause"]')!
-          .click();
-        await settle();
-        return {
-          removed: full - moving,
-          restored: frame().triangles === full && canvas.toDataURL() === before,
-        };
-      } finally {
-        window.requestAnimationFrame = raf;
-      }
-    });
-    expect(result).toEqual({
-      removed: 166400 - columns * columns,
-      restored: true,
-    });
+    await timeline.press("Home");
+    const snapshot = () =>
+      page.evaluate(() => {
+        const { history } = (
+          window as unknown as {
+            __twPerf: { history: Record<string, number>[] };
+          }
+        ).__twPerf;
+        return history.at(-1)!;
+      });
+    await expect
+      .poll(snapshot)
+      .toMatchObject({ time: 0, terrainVertices: 8320 });
+    await play.click();
+    await expect
+      .poll(async () => {
+        const frame = await snapshot();
+        return frame.time > 0 && frame.ticks > 0 ? frame.terrainVertices : 0;
+      })
+      .toBe(8320);
+    await page.getByLabel("Pause", { exact: true }).click();
+    const frame = await snapshot();
+    expect(frame.terrainVertices).toBe(8320);
+    const pixels = () =>
+      page
+        .locator("canvas")
+        .evaluate((el: HTMLCanvasElement) => el.toDataURL());
+    const paused = await pixels();
+    await timeline.press("Home");
+    await expect.poll(async () => (await snapshot()).time).toBe(0);
+    await timeline.fill(String(frame.time));
+    await expect
+      .poll(snapshot)
+      .toMatchObject({ time: frame.time, terrainVertices: 8320 });
+    expect(await pixels()).toBe(paused);
   }
 });
 

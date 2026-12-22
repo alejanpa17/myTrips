@@ -283,7 +283,7 @@ function App() {
   useEffect(() => {
     if (!studio || loading || busy) return;
     studio.resize(preview.width, preview.height);
-    studio.draw(film, renderTime, o, db?.cities, orbit, playing);
+    studio.draw(film, renderTime, o, db?.cities, orbit);
   }, [
     studio,
     loading,
@@ -292,7 +292,6 @@ function App() {
     preview.height,
     film,
     renderTime,
-    playing,
     o,
     db,
     orbit,

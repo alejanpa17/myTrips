@@ -128,6 +128,7 @@ The model generator constructs original glTF meshes from hull stations, profiles
 
 ## Limits
 
+* Playback, paused frames and MP4 exports use the same 8,320-vertex terrain mesh at every resolution. A higher resolution adds pixels while the terrain geometry stays the same. Fine ridges may look softer, especially on close mountain routes.
 * Natural Earth at 1:50m and the bundled imagery have finite detail. The app has no global street or building layer. The regional inset redraws the same geographic source. The satellite theme uses an adapted Earth day composite. Very close views can look soft.
 * Local elevation combines a coarse worldwide grid and 58 regional Terrarium tiles. Optional streaming selects a detail level for the project, uses a working set of up to 100 requested tiles and fills gaps from the global grid. It does not stream an unlimited multilevel terrain pyramid. Over steep terrain the exaggerated vehicle footprint and surface ribbon can still intersect ridges or show gaps.
 * Contact shadows, atmospheric scattering, night lighting, ambient occlusion, bloom and motion blur are artistic approximations. The score is a synthesized loop. Models have different silhouettes and moving details, with shared paint presets. There is no guarantee of commercial-reference visual parity.

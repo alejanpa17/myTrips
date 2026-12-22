@@ -209,7 +209,7 @@ export function updateNormals(
 }
 
 // Concentric meshes stay dense around the subject, tapering to the horizon.
-export function rings(cols = 224, rows = 110) {
+export function rings(cols = 128, rows = 64) {
   const array = new Float32Array((rows + 1) * cols * 3),
     normals = new Float32Array(array.length),
     Index = (rows + 1) * cols > 65535 ? Uint32Array : Uint16Array,

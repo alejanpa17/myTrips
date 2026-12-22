@@ -1,5 +1,26 @@
 # Travel Wrapped playback performance
 
+## Shared terrain grid · 22 December 2026
+
+Playback, paused frames, timeline seeks and exports now use a single mesh with 128 columns and 64 radial intervals. The 8,320 vertices and 16,384 triangles match the previous 540p playback grid. This reduces vertex count by 90.05% relative to the old 83,616-vertex grid. The former 360p export already used a smaller 28,556-vertex mesh. Output resolution, frame rate and elevation sources are unchanged. Expect less detail on mountain ridges.
+
+The 1080p30 measurements on the Intel Iris Xe laptop used the same route, camera settings and overlay for each pair. The comparison build selected the two grids directly. Timings cover the download click through the start of the browser download. Each pair was measured once. Results can vary by route and device.
+
+| Route | Frames | Previous grid | Shared grid | Time saved |
+|---|---:|---:|---:|---:|
+| Madrid → Munich → Bangkok → Munich | 182 | 21.73 s | 16.22 s | 25% |
+| Innsbruck → Prague by road | 141 | 20.95 s | 16.74 s | 20% |
+
+The production build used 8,320 vertices on every frame of short H.264 exports at 360p, 720p, 1080p and 2160p. FFprobe decoded the expected 13 frames at each resolution. On the longer routes, all 20 sampled 1080p flight frames and 10 sampled 720p road frames matched the paused preview at the encoder input.
+
+### 4K at 60 fps
+
+The same silent Madrid → Munich → Bangkok → Munich flight took **104.35 s** with the shared grid and **112.66 s** with the previous grid. That saved **8.31 s (7.4%)** in one pair of runs on the Iris Xe laptop, shared grid first. FFprobe decoded all 364 frames in each 3840 × 2160 H.264 file and confirmed evenly spaced timestamps over 6.067 s at 60 fps. The shared grid used 8,320 vertices on every frame and produced an 84.35 MB file at an average export speed of 3.49 frames per second.
+
+Terrain sampling and normals fell from 26.45 s to 3.50 s. Time inside WebGL calls that upload the full-screen overlay rose from 78.44 s to 93.04 s. These calls can include waits for earlier GPU work. The next experiment should update only changed regions of the overlay and check that moving labels leave no trails.
+
+## Previous playback benchmarks
+
 21 December 2026 · production builds
 
 ## Phase 2 results

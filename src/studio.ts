@@ -294,7 +294,6 @@ export async function createStudio(canvas: HTMLCanvasElement) {
     o: Options = defaults,
     cities: City[] = [],
     orbit?: { lat: number; lon: number; distance: number },
-    playback = false,
   ) {
     const metrics = perf?.begin(time);
     const state = film.frame(time);
@@ -320,6 +319,8 @@ export async function createStudio(canvas: HTMLCanvasElement) {
     perf?.end("framing");
     const distance = orbit?.distance ?? view.distance;
     if (metrics) {
+      metrics.terrainVertices =
+        map.object.geometry.getAttribute("position").count;
       metrics.distance = distance;
       metrics.overview = Number(state.phase === "overview");
     }
@@ -388,8 +389,6 @@ export async function createStudio(canvas: HTMLCanvasElement) {
       up,
       distance,
       relief,
-      short,
-      playback,
     );
     perf?.end("map.update");
     for (const k of [

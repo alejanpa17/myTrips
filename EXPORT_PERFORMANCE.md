@@ -1,0 +1,78 @@
+# Travel Wrapped video export analysis
+
+**Implementation update, 22 December 2026.** The app now uses the 8,320-vertex mesh for every preview and export. See the [paired measurements](PERFORMANCE.md#shared-terrain-grid--22-december-2026). The study below describes the earlier renderer and its 30,012-vertex experimental option. The overlay experiment remains separate.
+
+22 December 2026 · Commit `c81fa6a` · Local measurements on an Intel Core i7-1165G7 with Iris Xe graphics and Chromium 161.0.8219.4
+
+## What to improve first
+
+**Start with the terrain grid and the overlay that carries labels, flags and the closing card.** On a representative 1080p flight export, the app spent 4.33 seconds building terrain and 2.20 seconds inside the overlay texture upload. Together those operations accounted for about 91% of the 7.20 seconds from clicking Download MP4 to the browser starting the download.
+
+Keep the current full-detail renderer available. The first release candidate should offer an optional faster export at the same resolution and frame rate. Test the overlay change separately, especially for moving text. Recheck queue waits after each change because the bottleneck shifts as rendering gets faster.
+
+## Results with the current motion defaults
+
+The flight was Madrid → Munich → Bangkok → Munich. A default export contains 182 frames over 6.07 seconds. The road test used the cached Innsbruck → Prague track, 141 frames over 4.70 seconds. Both used Cinematic Atlas at 16:9 with music off.
+
+### Session A · Terrain detail and settings available today
+
+| Flight export | Wall time in seconds | Median or single run | Time saved vs full 1080p30 |
+| --- | --- | ---: | ---: |
+| 1080p30, full grid | 6.81, 7.80, 7.20 | 7.20 s | — |
+| 1080p30, intermediate grid | 6.52, 6.51, 5.86 | 6.51 s | 10% |
+| 1080p30, playback grid | 6.29, 5.25, 5.14 | 5.25 s | 27% |
+| 720p30, full grid | 4.92 | 4.92 s | 32% |
+| 1080p24, full grid | 5.37 | 5.37 s | 25% |
+| 1080p24, playback grid | 4.10 | 4.10 s | 43% |
+
+Users can choose **720p30** for a quick review or **1080p24** to keep the pixel dimensions. The latter creates 146 frames instead of 182 and changes motion smoothness. The single runs are directional. The two lighter grids were experiments in a separate build.
+
+[The grid selector](src/earth.ts#L218) uses 83,616 vertices for normal exports at 720p, 1080p and 2160p. The experiments used 51,520 and 30,012 vertices. The latter matches 1080p playback. [The terrain loop](src/terrain.ts#L236) converts every vertex to latitude and longitude and samples its height, then [the normal calculation](src/terrain.ts#L171) processes the triangles. The current cache skips work when the mesh and camera parameters match, which rarely happens while the camera moves.
+
+On the road test, the 30,012-vertex grid saved only **7%** (7.51 → 6.97 s). Terrain work fell from 3.18 to 1.52 s, but the overlay upload and other WebGL calls took longer. For close-ups, favor full detail until mountain outlines, vehicles and routes have been checked for clipping. Reducing the number of vertices changes the surface even at identical output resolution.
+
+### Session B · Uploading labels and flags
+
+[The studio](src/studio.ts#L117) requests a 2D context with `willReadFrequently: true`, redraws the overlay and marks its full-size texture for upload on each frame. The [HTML canvas standard](https://html.spec.whatwg.org/multipage/canvas.html#concept-canvas-will-read-frequently) describes this flag as a readback optimization. The alternative used a second canvas at the same resolution with the flag set to false. The browser chose the rendering backend. Both paths drew the same content.
+
+The same laptop and Chromium build ran much slower in this session. The reason is unknown. Use each session's own control. The percentages below cannot be added to the terrain gains above.
+
+| 1080p30 flight | Three runs in seconds | Median | Time saved | Median overlay upload | Median encoder queue wait |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Full grid, current overlay | 22.71, 19.86, 20.22 | 20.22 s | — | 5.82 s | <0.001 s |
+| Full grid, alternative overlay | 17.84, 15.72, 18.10 | 17.84 s | 12% | 0.18 s | <0.001 s |
+| Playback grid, alternative overlay | 16.19, 16.76, 15.04 | 16.19 s | 20% | 0.21 s | 6.81 s |
+
+This explains why the upload improvement did not translate directly into the same saving in wall time. Frames reached the encoder faster, and the combined version regularly waited for the pending queue to fall to five requests. Profiling only the drawing calls would have exaggerated the end-to-end benefit.
+
+On the road test in session B the current path took 22.82 s, the overlay change alone took 20.36 s and both changes together took 19.94 s. The combined run spent 13.48 s waiting for the queue. These are single runs. Adding the lighter terrain to the overlay experiment saved only another 0.42 s on this route.
+
+## What changed in the picture
+
+FFmpeg decoded the 1080p30 MP4s and compared corresponding frames using structural similarity (SSIM). The table shows the mean and worst frame for one comparison per variant. A score of 1 indicates a match at the reported precision. The scores include compression effects.
+
+| Comparison with current output | Flight mean | Flight minimum | Road mean | Road minimum |
+| --- | ---: | ---: | ---: | ---: |
+| Intermediate terrain | 0.9896 | 0.9827 | — | — |
+| Playback terrain | 0.9891 | 0.9821 | 0.9742 | 0.9494 |
+| Alternative overlay | 0.9928 | 0.9869 | 0.9851 | 0.9555 |
+| Playback terrain and alternative overlay | 0.9889 | 0.9822 | 0.9740 | 0.9493 |
+
+Two baseline flight exports in each session matched on all 182 frames. The first and second alternative-overlay exports differed on 180 frames (mean 0.9947). The second and third matched. That warrants comparing the canvas *before* encoding to isolate rasterization from compression. In the inspected road frame near Prague, the lighter grid softened the Alpine ridges. The inspected flight frame near Munich kept its label and route legible. These spot checks do not prove temporal stability.
+
+## Recommended implementation order
+
+1. **Offer Fast and Full detail at export.** This is the smallest change with a measured gain. Keep Full detail as the default. Start Fast at the existing 1080p playback grid for flights. Keep the full grid on road routes initially. Test a separate 720p budget before using its much smaller playback grid. Select the grid by export preset, independently of whether the editor is playing. Show the selected quality in the preview before download, then restore the normal editor render. A change to the preview resolution setting alone has no effect on export resolution.
+2. **Reduce overlay upload cost without sacrificing repeatability.** Test the alternative canvas on both paused preview and export. Compare uncompressed frames across repeated seeks and sequential renders. If text differs, keep the current raster path and prototype uploading only the rectangles that changed, including the previous positions of moving labels. Use full updates when effects such as night lights cover the screen. This second approach has not been timed.
+3. **For full-quality speed, overlap terrain computation with drawing.** Prototype a worker preparing the next frame's positions and normals while the current frame renders. Preserve sampling order and Float32 rounding. Keep a bounded pair of reusable buffers and discard pending work on cancellation. In session A's median baseline, sampling took 3.48 s and normals 0.85 s. Only the portion that can run in parallel would save time. Check worker transfer overhead and CPU contention before shipping.
+4. **Revisit encoder scheduling once the renderer is faster.** Compare queue waits, GPU times and total elapsed time. Test waking on queue changes instead of polling every 4 ms and throttling progress updates by elapsed time. Keep a queue limit, cancellation and error handling. Waiting may reflect actual throughput limits, so removing sleeps alone cannot recover the whole wait. In session A's median baseline, explicit queue waits were under 1 ms, cooperative yields took 243 ms and MP4 finalization took 6 ms. Changing the muxer or raising queue depth is a low priority.
+
+For release validation, use the same timed route for each comparison. Test a close mountain road, a wide flight, country labels, light and dark themes, portrait and landscape, music and a longer 4K case. Check decoded frame count, duration and audio sync. Require unchanged full-detail preview and encoder input pixels. Inspect moving roads, mountain edges, flags and fading labels in Fast mode. Report time saved against an interleaved full-detail run on each device.
+
+## How to read the measurements
+
+The study used a separate Vite production build, Playwright Chromium, local data and the existing [performance monitor](src/perf.ts). Timings span the Download MP4 click through the programmatic download click. They include rendering, encoding and MP4 finalization. They exclude app startup, route preparation and writing the file to disk. One warm-up export was excluded per session. Flight variants rotated order across three passes. The collector checked frame counts, timestamps and page visibility.
+
+The WebGL timer and CPU measurements overlap. An upload call can include waiting for prior GPU work. Its measured duration does not establish that all of that time went into copying pixels. Encoder submission also overlaps other work. The queue timer measures explicit waiting in [the export loop](src/export.ts#L107). [WebCodecs queue size](https://developer.mozilla.org/en-US/docs/Web/API/VideoEncoder/encodeQueueSize) counts pending requests. Browser acceleration was available, but the actual H.264 backend was not independently confirmed.
+
+These are short, silent exports on one machine. The tests do not establish throughput for 4K, 60 fps, long projects, music, mobile devices or other browsers. The historical [playback study](PERFORMANCE.md) used different motion defaults and a 350-frame flight workload.

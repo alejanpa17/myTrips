@@ -55,6 +55,7 @@ test("the terrain mesh follows a close polar target and exaggerates actual verti
 });
 
 test.each([
+  [128, 64],
   [160, 80],
   [416, 200],
 ])("ring normals match Three byte for byte at %i by %i", (cols, rows) => {
