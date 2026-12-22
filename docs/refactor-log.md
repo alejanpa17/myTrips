@@ -41,7 +41,7 @@ The [Step 3 run](https://github.com/alejanpa17/myTrips/actions/runs/51181252482)
 
 ## Step 4 · Documentation and benchmark data
 
-- [x] `docs: organize project guides and archive playback measurements` merges research with the visual audit and brings preview and export measurements into one dated history. Validation uses dates and describes generated files without linking to local outputs.
+- [x] [`e280dc8`](https://github.com/alejanpa17/myTrips/commit/e280dc8c8389b1be05b07fac8e1a06ec7381c48e) · `docs: organize project guides and archive playback measurements` merges research with the visual audit and brings preview and export measurements into one dated history. Validation uses dates and describes generated files without linking to local outputs.
 - [x] Document the source layout, storage, workers, render pipeline and frame timing in the [architecture guide](/docs/architecture.md).
 - [x] Move 43 saved trials, their manifest, screenshot, matrix and summary from the ignored sample directory into the [benchmark archive](/docs/performance/data/). Keep new trials in the ignored `local/` subdirectory by default. No historical trials were rerun.
 - [x] Verify both report defaults. The archive reproduced 14 complete cases and 7,447 intervals. The single music trial is stored separately from the medians. The regenerated summary adds zero defaults for three overlay counters absent from the source measurements.
@@ -49,6 +49,20 @@ The [Step 3 run](https://github.com/alejanpa17/myTrips/actions/runs/51181252482)
 The merged documents were moved with `git mv`. To follow their original names across the merges, use `git log --follow -M40% -- docs/performance.md` or the same command with `docs/research.md`.
 
 The Markdown check covered eight files, 91 internal links including heading anchors and 50 distinct external URLs. All resolved. The NOAA credit points directly to the dataset page and retains the DOI as text. Formatting, lint, type checking, 50 unit tests, the production build and all 27 Playwright tests passed locally. The browser suite took 3.4 minutes. All 17 regenerated MP4s matched Step 3 in video dimensions, frame count, frame rate, duration and the hashes and timestamps of all 1,823 video packets.
+
+The [Step 4 run](https://github.com/alejanpa17/myTrips/actions/runs/51184864229) passed both jobs and skipped deployment.
+
+## Step 5 · Editor and renderer refactor
+
+Each part uses the same reference that Step 4 passed. FFprobe compares dimensions, frame count, frame rate, duration and every H.264 packet hash and timestamp across 17 files. Playwright also checks preview pixels before encoding. The comparison covers video, with audio stream checks in the two Evenes tests.
+
+### 5.1 · Editor
+
+- [x] `refactor: split the editor and isolate playback state` passed formatting, lint, type checking, 50 unit tests, the production build and 27 browser tests (3.5 minutes). All 1,823 video packets matched.
+
+The editor now separates studio setup, directory startup, playback, keyboard shortcuts, projects and export into hooks. The header, sidebar, destination list, player and dialogs have separate components. `App` is 79 lines, and the route panel is 209. Zustand holds transient playback data separately from the project options that participate in autosave and undo.
+
+An additional Chromium check verified Space to play and pause, rate changes, single-frame seeking, undo and redo. An IndexedDB write counter confirmed playback did not save the project and a music option change did.
 
 See the [branch runs](https://github.com/alejanpa17/myTrips/actions/workflows/pages.yml?query=branch%3Arefactor%2Frepo-cleanup) for browser results and the deployment guard on each revision.
 

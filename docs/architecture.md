@@ -22,7 +22,9 @@ Cross-folder imports use `@/` for [src](/src). Imports within a folder stay rela
 
 [The Zustand store](/src/state/store.ts) owns the active trip, project list, undo and redo stacks, settings and save status. Editing a project puts it first in the list. Autosave writes the list to the `trips` key in IndexedDB. Startup restores the first entry and passes its options through [restoreOptions](/src/state/config.ts). Undo and redo history stays in memory. Browser settings use the `settings` key in local storage.
 
-[App](/src/app/main.tsx) holds the live playhead, playback controls, open panel and export progress. The studio owns WebGL resources and caches. A project file contains the route and options, so opening it rebuilds the scene. The [route file module](/src/state/routeFile.ts) handles the portable formats.
+[Playback](/src/app/usePlayback.ts) keeps the playhead, play state, rate and map exploration in a transient part of the store. Only the [preview](/src/ui/Preview.tsx) subscribes to the ticking clock. The player reads the same frame position. Seeking and playback leave undo history and autosave alone. Changes to project options use the normal edit history.
+
+[App](/src/app/main.tsx) coordinates the active panel, [studio setup](/src/app/useStudio.ts) and [export progress](/src/app/useExportFlow.ts). The studio owns WebGL resources and caches. A project file contains the route and options, so opening it rebuilds the scene. The [route file module](/src/state/routeFile.ts) handles the portable formats.
 
 ## How a frame reaches the MP4
 

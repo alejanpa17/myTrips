@@ -20,7 +20,14 @@ const demo: Stop[] = [
   },
   { name: "Rome", cc: "IT", lat: 41.8, lon: 12.24, code: "FCO", mode: "plane" },
 ];
-type State = {
+// Playback is transient. Only project edits enter undo history and autosave.
+type Playback = {
+  time: number;
+  playing: boolean;
+  rate: number;
+  orbit?: { lat: number; lon: number; distance: number };
+};
+type State = Playback & {
   trip: Project;
   projects: Project[];
   past: Project[];
@@ -31,6 +38,9 @@ type State = {
   warning: string;
 };
 export const useStore = create<State>(() => ({
+  time: 1.7,
+  playing: false,
+  rate: 1,
   trip: project(undefined, demo),
   projects: [],
   past: [],
@@ -85,6 +95,12 @@ export function switchTo(trip: Project) {
 export function change(update: Partial<Project>) {
   const { trip, past } = state();
   save({ ...trip, ...update }, [...past, trip], []);
+}
+export function changeOptions(patch: Partial<Project["options"]>) {
+  change({ options: { ...state().trip.options, ...patch } });
+}
+export function setPlayback(update: Partial<Playback>) {
+  put(update);
 }
 export function undo() {
   const { trip, past, future } = state();
