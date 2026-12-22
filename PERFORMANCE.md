@@ -14,14 +14,14 @@ The previous renderer checked 128 × 128 pixel tiles around labels, markers, eff
 
 One paired 3840 × 2160, 60 fps export on the Intel Iris Xe laptop used the same silent Madrid → Munich → Bangkok → Munich flight and the 8,320-vertex grid. The full-upload build ran first. Both MP4 files decoded to 364 frames over 6.067 seconds. FFprobe reported identical H.264 packet checksums, timestamps and durations for all 364 packets.
 
-| Measurement | Full uploads | Partial uploads |
-|---|---:|---:|
-| Download click to start of download | 107.47 s | 96.68 s |
-| Overlay pixels uploaded | 3,019,161,600 | 200,232,960 |
-| Checking tiles | — | 26.71 s |
-| Upload calls including GPU waits | 95.30 s | 1.14 s |
-| Drawing all frames, including checks and uploads | 101.98 s | 34.88 s |
-| Waiting for the encoder queue | <0.01 s | 54.07 s |
+| Measurement                                      |  Full uploads | Partial uploads |
+| ------------------------------------------------ | ------------: | --------------: |
+| Download click to start of download              |      107.47 s |         96.68 s |
+| Overlay pixels uploaded                          | 3,019,161,600 |     200,232,960 |
+| Checking tiles                                   |             — |         26.71 s |
+| Upload calls including GPU waits                 |       95.30 s |          1.14 s |
+| Drawing all frames, including checks and uploads |      101.98 s |         34.88 s |
+| Waiting for the encoder queue                    |       <0.01 s |         54.07 s |
 
 This run transferred 93.4% fewer overlay pixels and saved 10.79 seconds (10.0%) overall. Drawing and encoding overlap. Faster drawing left more time waiting for the encoder queue to drain. Timings depend on the machine, theme and route.
 
@@ -33,10 +33,10 @@ Playback, paused frames, timeline seeks and exports now use a single mesh with 1
 
 The 1080p30 measurements on the Intel Iris Xe laptop used the same route, camera settings and overlay for each pair. The comparison build selected the two grids directly. Timings cover the download click through the start of the browser download. Each pair was measured once. Results can vary by route and device.
 
-| Route | Frames | Previous grid | Shared grid | Time saved |
-|---|---:|---:|---:|---:|
-| Madrid → Munich → Bangkok → Munich | 182 | 21.73 s | 16.22 s | 25% |
-| Innsbruck → Prague by road | 141 | 20.95 s | 16.74 s | 20% |
+| Route                              | Frames | Previous grid | Shared grid | Time saved |
+| ---------------------------------- | -----: | ------------: | ----------: | ---------: |
+| Madrid → Munich → Bangkok → Munich |    182 |       21.73 s |     16.22 s |        25% |
+| Innsbruck → Prague by road         |    141 |       20.95 s |     16.74 s |        20% |
 
 The production build used 8,320 vertices on every frame of short H.264 exports at 360p, 720p, 1080p and 2160p. FFprobe decoded the expected 13 frames at each resolution. On the longer routes, all 20 sampled 1080p flight frames and 10 sampled 720p road frames matched the paused preview at the encoder input.
 
@@ -56,12 +56,12 @@ Terrain sampling and normals fell from 26.45 s to 3.50 s. Time inside WebGL call
 
 The table reports each cumulative build. Mesh is the mean CPU time per draw for positions, elevation sampling and normals. Each entry is the median of three trials. The links include raw runs and summaries.
 
-| Change | Flight fps | Flight mesh ms | Flight p95 ms | Car fps | Car mesh ms | Car p95 ms |
-|---|---:|---:|---:|---:|---:|---:|
-| [Fresh baseline](performance/before/) | 9.23 | 95.97 | 144.3 | 9.01 | 95.73 | 133.2 |
-| [Lighter grid during playback](performance/motion-grid/) | 21.47 | 33.84 | 62.5 | 27.93 | 17.75 | 46.8 |
-| [Direct calculation of normals](performance/normals/) | 24.88 | 25.90 | 54.7 | 29.29 | 11.22 | 39.8 |
-| [Faster elevation sampling](performance/sampling/) | **29.80** | **6.74** | **34.8** | **29.74** | **4.02** | **37.8** |
+| Change                                                   | Flight fps | Flight mesh ms | Flight p95 ms |   Car fps | Car mesh ms | Car p95 ms |
+| -------------------------------------------------------- | ---------: | -------------: | ------------: | --------: | ----------: | ---------: |
+| [Fresh baseline](performance/before/)                    |       9.23 |          95.97 |         144.3 |      9.01 |       95.73 |      133.2 |
+| [Lighter grid during playback](performance/motion-grid/) |      21.47 |          33.84 |          62.5 |     27.93 |       17.75 |       46.8 |
+| [Direct calculation of normals](performance/normals/)    |      24.88 |          25.90 |          54.7 |     29.29 |       11.22 |       39.8 |
+| [Faster elevation sampling](performance/sampling/)       |  **29.80** |       **6.74** |      **34.8** | **29.74** |    **4.02** |   **37.8** |
 
 ### Changes and trade-offs
 
@@ -110,14 +110,14 @@ The [mesh selection](src/earth.ts) uses the smaller geometry only when the short
 
 ## Hypotheses
 
-| Proposed limit | Finding | Evidence |
-|---|---|---|
-| JavaScript in the draw loop | Confirmed | The two terrain operations consumed 83.8–93.6% of the frame interval across cases. Night lights peaked at 2.90 ms per draw by case median, lines at 3.46 ms and label layout at 1.24 ms. |
-| React on each animation tick | Rejected as the main limit | The instrument recorded 1.89 animation callbacks and 1.04 commits per draw on average. App render through commit averaged 0.69 ms. Removing even that entire cost would leave over 100 ms of terrain work. |
-| Vsync or project cap | Rejected | The fastest case reached 10.15 fps, far below both the 30 fps project rate and the measured 60 Hz idle rate. No measured interval met 33.33 ms. |
-| Fixed rendering overhead | Rejected as the main limit, individual switches inconclusive | Two WebGL submits averaged 6.37 ms including upload. GPU time scaled with pixels and effects. Four samples and preserved drawing buffers remained enabled. Their separate contributions were not isolated. |
-| Allocation and garbage collection stalls | Inconclusive | All 7,447 synchronous draws exceeded 50 ms. The longest took 282.50 ms, including 262.80 ms inside the map update. Section timing includes any GC pauses. The heap and GC traces were not captured before testing stopped. |
-| Audio or other main-thread work | Confirmed startup stall, steady-state effect inconclusive | In one music-enabled 540p flight trial, score generation blocked for 230.6, 207.3 and 221.4 ms on three starts. Playback averaged 9.17 fps over 20.065 s, within the silent runs' range. The default muted cases were already slow. |
+| Proposed limit                           | Finding                                                      | Evidence                                                                                                                                                                                                                            |
+| ---------------------------------------- | ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| JavaScript in the draw loop              | Confirmed                                                    | The two terrain operations consumed 83.8–93.6% of the frame interval across cases. Night lights peaked at 2.90 ms per draw by case median, lines at 3.46 ms and label layout at 1.24 ms.                                            |
+| React on each animation tick             | Rejected as the main limit                                   | The instrument recorded 1.89 animation callbacks and 1.04 commits per draw on average. App render through commit averaged 0.69 ms. Removing even that entire cost would leave over 100 ms of terrain work.                          |
+| Vsync or project cap                     | Rejected                                                     | The fastest case reached 10.15 fps, far below both the 30 fps project rate and the measured 60 Hz idle rate. No measured interval met 33.33 ms.                                                                                     |
+| Fixed rendering overhead                 | Rejected as the main limit, individual switches inconclusive | Two WebGL submits averaged 6.37 ms including upload. GPU time scaled with pixels and effects. Four samples and preserved drawing buffers remained enabled. Their separate contributions were not isolated.                          |
+| Allocation and garbage collection stalls | Inconclusive                                                 | All 7,447 synchronous draws exceeded 50 ms. The longest took 282.50 ms, including 262.80 ms inside the map update. Section timing includes any GC pauses. The heap and GC traces were not captured before testing stopped.          |
+| Audio or other main-thread work          | Confirmed startup stall, steady-state effect inconclusive    | In one music-enabled 540p flight trial, score generation blocked for 230.6, 207.3 and 221.4 ms on three starts. Playback averaged 9.17 fps over 20.065 s, within the silent runs' range. The default muted cases were already slow. |
 
 At 720p on the dark car route, disabling both label layers changed median FPS from 8.15 to 8.18 and layout time from 1.12 to 0.01 ms. With labels enabled, roughly 791 city projections occurred per draw including night lights, compared with 743 with labels off. About 0.21 city pills per draw reached layout at this near zoom. This sample gives little evidence about dense label collisions in other views.
 
@@ -125,39 +125,39 @@ At 720p on the dark car route, disabling both label layers changed median FPS fr
 
 Flight means Madrid → Munich → Bangkok → Munich. Car means Innsbruck → Prague on the cached road geometry. Atlas, Dark and Mini refer to Cinematic Atlas, Dark Cinematic and Miniature 3D. The px column gives the short side. All timing columns are in milliseconds. Mesh is included in JS. Each column has its own median across trials, so the components need not sum to the median interval.
 
-| ID | Route | Shape | Theme | Camera | px | FX | City | Country | Audio | FPS | p50 | p95 | JS | GPU | Mesh | React | Submit |
-|---|---|---|---|---|---:|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| 1 | flight | 9:16 | Atlas | far | 540 | off | off | off | off | 9.87 | 98.40 | 139.20 | 95.65 | 4.05 | 94.83 | 0.71 | 2.82 |
-| 2 | flight | 9:16 | Atlas | far | 720 | off | off | off | off | 9.88 | 99.50 | 125.20 | 94.38 | 5.39 | 93.59 | 0.63 | 4.16 |
-| 3 | flight | 9:16 | Atlas | far | 900 | off | off | off | off | 9.46 | 103.30 | 135.40 | 96.81 | 7.63 | 95.99 | 0.65 | 6.12 |
-| 4 | flight | 9:16 | Atlas | far | 1080 | off | off | off | off | 9.28 | 106.60 | 118.30 | 95.83 | 9.94 | 94.90 | 0.73 | 8.70 |
-| 5 | car | 16:9 | Dark | near | 540 | on | on | on | off | 9.61 | 104.20 | 116.80 | 98.39 | 6.74 | 92.52 | 0.57 | 2.82 |
-| 6 | car | 16:9 | Dark | near | 720 | on | on | on | off | 8.15 | 117.10 | 166.40 | 114.47 | 9.59 | 107.06 | 0.72 | 5.32 |
-| 7 | car | 16:9 | Dark | near | 900 | on | on | on | off | 7.58 | 119.60 | 173.80 | 120.44 | 13.04 | 111.88 | 0.71 | 7.40 |
-| 8 | car | 16:9 | Dark | near | 1080 | on | on | on | off | 8.42 | 115.70 | 152.20 | 106.80 | 18.12 | 99.35 | 0.66 | 8.98 |
-| 9 | flight | 16:9 | Mini | overview | 540 | off | on | off | off | 10.15 | 96.00 | 118.50 | 92.53 | 4.09 | 91.66 | 0.75 | 3.35 |
-| 10 | car | 9:16 | Mini | overview | 720 | off | off | on | off | 7.99 | 116.80 | 172.30 | 116.48 | 6.47 | 115.36 | 0.67 | 5.55 |
-| 11 | flight | 16:9 | Mini | overview | 900 | on | on | off | off | 9.91 | 100.70 | 112.10 | 90.99 | 13.81 | 90.15 | 0.61 | 7.69 |
-| 12 | car | 9:16 | Mini | overview | 1080 | on | off | on | off | 7.87 | 121.20 | 170.70 | 110.92 | 19.13 | 109.91 | 0.78 | 13.15 |
-| 13 | flight | 9:16 | Atlas | far | 1080 | on | off | off | off | 8.93 | 108.20 | 151.60 | 99.94 | 18.98 | 99.04 | 0.78 | 9.00 |
-| 14 | car | 16:9 | Dark | near | 720 | on | off | off | off | 8.18 | 122.10 | 140.70 | 114.12 | 9.58 | 108.35 | 0.71 | 5.15 |
+| ID  | Route  | Shape | Theme | Camera   |   px | FX  | City | Country | Audio |   FPS |    p50 |    p95 |     JS |   GPU |   Mesh | React | Submit |
+| --- | ------ | ----- | ----- | -------- | ---: | --- | ---- | ------- | ----- | ----: | -----: | -----: | -----: | ----: | -----: | ----: | -----: |
+| 1   | flight | 9:16  | Atlas | far      |  540 | off | off  | off     | off   |  9.87 |  98.40 | 139.20 |  95.65 |  4.05 |  94.83 |  0.71 |   2.82 |
+| 2   | flight | 9:16  | Atlas | far      |  720 | off | off  | off     | off   |  9.88 |  99.50 | 125.20 |  94.38 |  5.39 |  93.59 |  0.63 |   4.16 |
+| 3   | flight | 9:16  | Atlas | far      |  900 | off | off  | off     | off   |  9.46 | 103.30 | 135.40 |  96.81 |  7.63 |  95.99 |  0.65 |   6.12 |
+| 4   | flight | 9:16  | Atlas | far      | 1080 | off | off  | off     | off   |  9.28 | 106.60 | 118.30 |  95.83 |  9.94 |  94.90 |  0.73 |   8.70 |
+| 5   | car    | 16:9  | Dark  | near     |  540 | on  | on   | on      | off   |  9.61 | 104.20 | 116.80 |  98.39 |  6.74 |  92.52 |  0.57 |   2.82 |
+| 6   | car    | 16:9  | Dark  | near     |  720 | on  | on   | on      | off   |  8.15 | 117.10 | 166.40 | 114.47 |  9.59 | 107.06 |  0.72 |   5.32 |
+| 7   | car    | 16:9  | Dark  | near     |  900 | on  | on   | on      | off   |  7.58 | 119.60 | 173.80 | 120.44 | 13.04 | 111.88 |  0.71 |   7.40 |
+| 8   | car    | 16:9  | Dark  | near     | 1080 | on  | on   | on      | off   |  8.42 | 115.70 | 152.20 | 106.80 | 18.12 |  99.35 |  0.66 |   8.98 |
+| 9   | flight | 16:9  | Mini  | overview |  540 | off | on   | off     | off   | 10.15 |  96.00 | 118.50 |  92.53 |  4.09 |  91.66 |  0.75 |   3.35 |
+| 10  | car    | 9:16  | Mini  | overview |  720 | off | off  | on      | off   |  7.99 | 116.80 | 172.30 | 116.48 |  6.47 | 115.36 |  0.67 |   5.55 |
+| 11  | flight | 16:9  | Mini  | overview |  900 | on  | on   | off     | off   |  9.91 | 100.70 | 112.10 |  90.99 | 13.81 |  90.15 |  0.61 |   7.69 |
+| 12  | car    | 9:16  | Mini  | overview | 1080 | on  | off  | on      | off   |  7.87 | 121.20 | 170.70 | 110.92 | 19.13 | 109.91 |  0.78 |  13.15 |
+| 13  | flight | 9:16  | Atlas | far      | 1080 | on  | off  | off     | off   |  8.93 | 108.20 | 151.60 |  99.94 | 18.98 |  99.04 |  0.78 |   9.00 |
+| 14  | car    | 16:9  | Dark  | near     |  720 | on  | off  | off     | off   |  8.18 | 122.10 | 140.70 | 114.12 |  9.58 | 108.35 |  0.71 |   5.15 |
 
 ## Where the time went
 
 The table ranks non-overlapping measured sections by their average across the 7,447 draws. The last two columns use pooled means from all three runs in the fastest and slowest cases by median FPS. They are wall times in ms per draw. Chrome function self times were not collected.
 
-| Rank | Section | All | Fastest, case 9 | Slowest, case 7 |
-|---:|---|---:|---:|---:|
-| 1 | Terrain positions and elevation sampling | 54.34 | 50.68 | 60.28 |
-| 2 | Compute vertex normals | 46.38 | 42.45 | 47.37 |
-| 3 | Upload overlay canvas | 5.72 | 2.90 | 6.23 |
-| 4 | Build route lines | 1.16 | 0.29 | 3.41 |
-| 5 | Night lights and canvas clear | 0.79 | 0.02 | 2.76 |
-| 6 | React render through commit | 0.69 | 0.75 | 0.69 |
-| 7 | Terrain render submission | 0.33 | 0.29 | 0.41 |
-| 8 | Scene submission excluding upload | 0.31 | 0.17 | 0.50 |
-| 9 | Label layout | 0.30 | 0.01 | 1.20 |
-| 10 | Story overlay | 0.21 | 0.24 | 0.18 |
+| Rank | Section                                  |   All | Fastest, case 9 | Slowest, case 7 |
+| ---: | ---------------------------------------- | ----: | --------------: | --------------: |
+|    1 | Terrain positions and elevation sampling | 54.34 |           50.68 |           60.28 |
+|    2 | Compute vertex normals                   | 46.38 |           42.45 |           47.37 |
+|    3 | Upload overlay canvas                    |  5.72 |            2.90 |            6.23 |
+|    4 | Build route lines                        |  1.16 |            0.29 |            3.41 |
+|    5 | Night lights and canvas clear            |  0.79 |            0.02 |            2.76 |
+|    6 | React render through commit              |  0.69 |            0.75 |            0.69 |
+|    7 | Terrain render submission                |  0.33 |            0.29 |            0.41 |
+|    8 | Scene submission excluding upload        |  0.31 |            0.17 |            0.50 |
+|    9 | Label layout                             |  0.30 |            0.01 |            1.20 |
+|   10 | Story overlay                            |  0.21 |            0.24 |            0.18 |
 
 Across cases the renderer recorded 6.0–30.6 calls, 167,142–196,776 triangles and 10 textures per draw by median run average. The next two longest synchronous draws after the 282.50 ms outlier were 275.90 ms and 261.50 ms. Their map updates alone took 244.40 and 232.70 ms. See [case 12, trial 1](performance/sample/12-1.json.gz), [case 8, trial 2](performance/sample/8-2.json.gz) and [case 7, trial 2](performance/sample/7-2.json.gz). These measurements identify long stretches of synchronous work inside browser tasks. They cannot establish the complete duration or call stack of each task.
 
@@ -165,14 +165,14 @@ Across cases the renderer recorded 6.0–30.6 calls, 167,142–196,776 triangles
 
 These are planning estimates. No before-and-after measurements exist yet. Each estimate states its assumption. Gains for overlapping changes cannot be added.
 
-| Rank | Candidate | Potential saving | Effort | Visual risk |
-|---:|---|---|---|---|
-| 1 | Specialize the indexed terrain normal calculation while preserving triangle order and rounding | 23 ms per draw if the measured 46.38 ms halves | M | Medium, lighting and seams |
-| 2 | Reduce repeated coordinate conversion and tile lookups in the ring loop while preserving exact interpolation | 14–27 ms per draw for a 25–50% reduction in 54.34 ms | L | Medium, elevation and coastlines |
-| 3 | Evaluate a smaller moving-preview mesh if exact-path improvements fall short | About 66 ms per draw if both terrain sections scale linearly with the smaller grid's vertex count. Overlaps ranks 1 and 2 | M | High, silhouettes and ground alignment. Requires visual checks and the original export path |
-| 4 | Avoid full overlay transfers where pixels are unchanged | 2.9 ms per draw if half the 5.72 ms transfer cost can be avoided | M | Medium, stale labels or trails |
-| 5 | Reduce road-line reconstruction and cull night-light candidates earlier | About 3.1 ms in case 7 if both costs halve | M | Medium, road bends and disappearing lights |
-| 6 | Reuse the generated score for the same duration and volume | About 221 ms on a repeated start in the single audio trial, zero per steady frame | S | Low, invalidate on sound changes |
+| Rank | Candidate                                                                                                    | Potential saving                                                                                                          | Effort | Visual risk                                                                                 |
+| ---: | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- | ------ | ------------------------------------------------------------------------------------------- |
+|    1 | Specialize the indexed terrain normal calculation while preserving triangle order and rounding               | 23 ms per draw if the measured 46.38 ms halves                                                                            | M      | Medium, lighting and seams                                                                  |
+|    2 | Reduce repeated coordinate conversion and tile lookups in the ring loop while preserving exact interpolation | 14–27 ms per draw for a 25–50% reduction in 54.34 ms                                                                      | L      | Medium, elevation and coastlines                                                            |
+|    3 | Evaluate a smaller moving-preview mesh if exact-path improvements fall short                                 | About 66 ms per draw if both terrain sections scale linearly with the smaller grid's vertex count. Overlaps ranks 1 and 2 | M      | High, silhouettes and ground alignment. Requires visual checks and the original export path |
+|    4 | Avoid full overlay transfers where pixels are unchanged                                                      | 2.9 ms per draw if half the 5.72 ms transfer cost can be avoided                                                          | M      | Medium, stale labels or trails                                                              |
+|    5 | Reduce road-line reconstruction and cull night-light candidates earlier                                      | About 3.1 ms in case 7 if both costs halve                                                                                | M      | Medium, road bends and disappearing lights                                                  |
+|    6 | Reuse the generated score for the same duration and volume                                                   | About 221 ms on a repeated start in the single audio trial, zero per steady frame                                         | S      | Low, invalidate on sound changes                                                            |
 
 The sampled average leaves about 12.4 ms per interval after subtracting both terrain sections. Achieving 30 fps would leave roughly 20.9 ms for the terrain, an approximately 79% reduction if other costs stay constant. A distinct 60 fps preview would also require a 60 fps project or different preview sampling. This study cannot establish either target on other devices. The first comparison should preserve exported pixels, frame count and duration and use the same cases. A change to React scheduling or a label grid is unlikely to recover the required time on its own.
 

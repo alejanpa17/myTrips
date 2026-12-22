@@ -46,9 +46,9 @@ The first production visit caches 7.18 MB of search data covering 243,856 popula
 
 Select **Export route** next to **Import travel file** in Destinations. Downloads work offline. The filename comes from the project name, for example `Travel-Wrapped.json`.
 
-* **JSON** saves the full project. Version 1 includes the ordered stops, country and airport codes, coordinates, dates, transport and vehicle settings for each incoming leg, route geometry, map theme, animation options and frame rate.
-* **Plain text** puts a pasteable route such as `MAD > MUC > BKK` on the first line. Keep **Include project settings** enabled for lossless re-import. Turning it off saves only the list and opens the usual bulk review on import.
-* **GPX**, **KML** and **GeoJSON** include geographic coordinates plus the project metadata. Some other editors discard metadata. Keep the original file to preserve the settings.
+- **JSON** saves the full project. Version 1 includes the ordered stops, country and airport codes, coordinates, dates, transport and vehicle settings for each incoming leg, route geometry, map theme, animation options and frame rate.
+- **Plain text** puts a pasteable route such as `MAD > MUC > BKK` on the first line. Keep **Include project settings** enabled for lossless re-import. Turning it off saves only the list and opens the usual bulk review on import.
+- **GPX**, **KML** and **GeoJSON** include geographic coordinates plus the project metadata. Some other editors discard metadata. Keep the original file to preserve the settings.
 
 Importing a project opens a separate copy. Other travel files still append stops or tracks. Unknown project versions produce an error. Downloaded files exclude internal project IDs, browser preferences, service credentials and cached tiles. They include exact locations, dates and any routed or imported track geometry. A direct fallback remains direct when imported. Review the route before sharing it.
 
@@ -80,12 +80,12 @@ The first production visit installs a service worker and caches the application,
 
 All online enhancements are opt-in. Use HTTPS endpoints that allow cross-origin requests, caching and publication. A URL may contain `{key}` to insert your encoded key. You are responsible for rights and attribution for custom services. The settings credit appears in the credits dialog.
 
-| Setting | Contract and information shared | Fallback |
-| --- | --- | --- |
-| Stream detailed terrain | Terrarium PNG template with `{z}`, `{x}`, `{y}`. The AWS Terrain Tiles endpoint receives tile addresses around eligible legs, which can reveal approximate areas of travel. | Cached tiles, bundled regional relief in local mode, global ETOPO elevation |
-| Earth image | One full-world equirectangular image, ideally 2:1, longitude −180° at its left edge. The browser requests this image. | Bundled Earth day texture |
+| Setting                                     | Contract and information shared                                                                                                                                                                                                                                                                                 | Fallback                                                                                                                |
+| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Stream detailed terrain                     | Terrarium PNG template with `{z}`, `{x}`, `{y}`. The AWS Terrain Tiles endpoint receives tile addresses around eligible legs, which can reveal approximate areas of travel.                                                                                                                                     | Cached tiles, bundled regional relief in local mode, global ETOPO elevation                                             |
+| Earth image                                 | One full-world equirectangular image, ideally 2:1, longitude −180° at its left edge. The browser requests this image.                                                                                                                                                                                           | Bundled Earth day texture                                                                                               |
 | Driving, cycling and walking OSRM base URLs | After permission, a route request shares two coordinates and the profile. Empty fields use [FOSSGIS](https://routing.openstreetmap.de/about.html). Custom base URLs can include a path and query parameters such as `?token={key}`. The app adds `/route/v1/{profile}/{coordinates}` and requests full GeoJSON. | Previously cached geometry is available offline. Failed or disabled routing uses a direct path and warns in the editor. |
-| Manual online search | Off by default. Enable in Settings, then click **Search online** to send the text to the displayed provider. The default [Photon demo](https://github.com/komoot/photon#demo-server) is for occasional use. For regular use configure your own Photon GeoJSON or compatible JSON array endpoint with `{q}`. | Successful results are cached in IndexedDB by provider and query. Local results and map picking remain available. |
+| Manual online search                        | Off by default. Enable in Settings, then click **Search online** to send the text to the displayed provider. The default [Photon demo](https://github.com/komoot/photon#demo-server) is for occasional use. For regular use configure your own Photon GeoJSON or compatible JSON array endpoint with `{q}`.     | Successful results are cached in IndexedDB by provider and query. Local results and map picking remain available.       |
 
 ## Implementation
 
@@ -113,10 +113,10 @@ The road sample replays the recorded [Innsbruck–Prague track](scripts/inn-prag
 
 Run `npm run build` first for either suite. Both use the production build.
 
-| Trigger | Command | Coverage |
-|---|---|---|
-| Every branch push and pull request into `main` | `npm run e2e:smoke` | Appearance, data, editor, export, route-file and search specs, including offline use, cancellation and small MP4 exports |
-| Manual run or nightly at 03:23 UTC | `npm run e2e` | All smoke tests plus anti-aliasing, Evenes, motion, performance, the recorded road sample, routing, all theme samples and 1080p story parity |
+| Trigger                                        | Command             | Coverage                                                                                                                                     |
+| ---------------------------------------------- | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Every branch push and pull request into `main` | `npm run e2e:smoke` | Appearance, data, editor, export, route-file and search specs, including offline use, cancellation and small MP4 exports                     |
+| Manual run or nightly at 03:23 UTC             | `npm run e2e`       | All smoke tests plus anti-aliasing, Evenes, motion, performance, the recorded road sample, routing, all theme samples and 1080p story parity |
 
 The full workflow runs both Evenes exports with music on macOS using Google Chrome because [desktop Linux browsers lack WebCodecs AAC encoding](https://developer.mozilla.org/en-US/docs/Web/API/WebCodecs_API/Codec_selection#aac). Three Ubuntu jobs divide the other tests using Playwright sharding. Ubuntu uses Chromium for browser checks and the installed Google Chrome for specs that require H.264. The smoke suite uses one Ubuntu job.
 
@@ -147,9 +147,9 @@ The model generator constructs original glTF meshes from hull stations, profiles
 
 ## Limits
 
-* Playback, paused frames and MP4 exports use the same 8,320-vertex terrain mesh at every resolution. A higher resolution adds pixels while the terrain geometry stays the same. Fine ridges may look softer, especially on close mountain routes.
-* Natural Earth at 1:50m and the bundled imagery have finite detail. The app has no global street or building layer. The regional inset redraws the same geographic source. The satellite theme uses an adapted Earth day composite. Very close views can look soft.
-* Local elevation combines a coarse worldwide grid and 58 regional Terrarium tiles. Optional streaming selects a detail level for the project, uses a working set of up to 100 requested tiles and fills gaps from the global grid. It does not stream an unlimited multilevel terrain pyramid. Over steep terrain the exaggerated vehicle footprint and surface ribbon can still intersect ridges or show gaps.
-* Contact shadows, atmospheric scattering, night lighting, ambient occlusion, bloom and motion blur are artistic approximations. The score is a synthesized loop. Models have different silhouettes and moving details, with shared paint presets. There is no guarantee of commercial-reference visual parity.
-* Spelling suggestions cover the core directory. Small settlements outside it need a matching name prefix and a cached file when offline. For destinations without a capital the country result uses a map location. Natural Earth boundaries can misclassify coastal points. Multiple GPX track segments are concatenated. The app is for illustration, never navigation.
-* The MP4 and soundtrack are assembled in memory. Long projects and high resolutions can exceed browser memory or codec capability. Editing 365 stops is covered by tests. A full year-length render, physical phones and cross-device byte identity have not been verified. A short 4K60 export was decoded successfully on the Windows test machine.
+- Playback, paused frames and MP4 exports use the same 8,320-vertex terrain mesh at every resolution. A higher resolution adds pixels while the terrain geometry stays the same. Fine ridges may look softer, especially on close mountain routes.
+- Natural Earth at 1:50m and the bundled imagery have finite detail. The app has no global street or building layer. The regional inset redraws the same geographic source. The satellite theme uses an adapted Earth day composite. Very close views can look soft.
+- Local elevation combines a coarse worldwide grid and 58 regional Terrarium tiles. Optional streaming selects a detail level for the project, uses a working set of up to 100 requested tiles and fills gaps from the global grid. It does not stream an unlimited multilevel terrain pyramid. Over steep terrain the exaggerated vehicle footprint and surface ribbon can still intersect ridges or show gaps.
+- Contact shadows, atmospheric scattering, night lighting, ambient occlusion, bloom and motion blur are artistic approximations. The score is a synthesized loop. Models have different silhouettes and moving details, with shared paint presets. There is no guarantee of commercial-reference visual parity.
+- Spelling suggestions cover the core directory. Small settlements outside it need a matching name prefix and a cached file when offline. For destinations without a capital the country result uses a map location. Natural Earth boundaries can misclassify coastal points. Multiple GPX track segments are concatenated. The app is for illustration, never navigation.
+- The MP4 and soundtrack are assembled in memory. Long projects and high resolutions can exceed browser memory or codec capability. Editing 365 stops is covered by tests. A full year-length render, physical phones and cross-device byte identity have not been verified. A short 4K60 export was decoded successfully on the Windows test machine.

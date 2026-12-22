@@ -16,13 +16,13 @@ I inspected [Mult](https://mult.dev/), its [examples](https://mult.dev/examples)
 
 The [before](.cache/audit.jpg) and [after](.cache/compared.jpg) sheets use the same five references. The after sheet uses the orbit camera for the first two views and the story camera for the other three. The external image links below let readers inspect the original references without bundling them with the app.
 
-| Scale and source | What changed in Travel Wrapped |
-| --- | --- |
-| [Planet over Brazil](https://storage.googleapis.com/mult-promo-email-assets/new-editor-2026-11/img/r2-p2-classic-vs-air-fifty.jpg) | The bright halo is thinner, forest greens are deeper and coastlines transition from teal to dark blue. |
-| [Continent around Scandinavia](https://i.ytimg.com/vi/Eq_DvPoCMmM/sddefault.jpg) | Smoother depth shading and lower border contrast separate water, snow and vegetation. The coastal shelf is brighter than in the reference. |
-| [Baltic countries](https://storage.googleapis.com/mult-promo-email-assets/new-editor-2026-11/img/r2-p2-design-countries-random.jpg) | The first visit lights up Lithuania. Terrain remains visible through the gold fill and the outline tracks the land surface. |
-| [Mestia terrain](https://storage.googleapis.com/mult-promo-email-assets/new-editor-2026-11/img/r2-hero-mestia.jpg) | The mountain pass has distinct slopes, shadows, rock bands and snow. The miniature view still has softer surface detail than the photographic reference. |
-| [Final globe](https://storage.googleapis.com/mult-promo-email-assets/new-editor-2026-11/img/r2-world-tour-far-a.jpg) | The globe fills the available space beside the stats. Gold routes and visited countries stay visible during the final hold. |
+| Scale and source                                                                                                                    | What changed in Travel Wrapped                                                                                                                           |
+| ----------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Planet over Brazil](https://storage.googleapis.com/mult-promo-email-assets/new-editor-2026-11/img/r2-p2-classic-vs-air-fifty.jpg)  | The bright halo is thinner, forest greens are deeper and coastlines transition from teal to dark blue.                                                   |
+| [Continent around Scandinavia](https://i.ytimg.com/vi/Eq_DvPoCMmM/sddefault.jpg)                                                    | Smoother depth shading and lower border contrast separate water, snow and vegetation. The coastal shelf is brighter than in the reference.               |
+| [Baltic countries](https://storage.googleapis.com/mult-promo-email-assets/new-editor-2026-11/img/r2-p2-design-countries-random.jpg) | The first visit lights up Lithuania. Terrain remains visible through the gold fill and the outline tracks the land surface.                              |
+| [Mestia terrain](https://storage.googleapis.com/mult-promo-email-assets/new-editor-2026-11/img/r2-hero-mestia.jpg)                  | The mountain pass has distinct slopes, shadows, rock bands and snow. The miniature view still has softer surface detail than the photographic reference. |
+| [Final globe](https://storage.googleapis.com/mult-promo-email-assets/new-editor-2026-11/img/r2-world-tour-far-a.jpg)                | The globe fills the available space beside the stats. Gold routes and visited countries stay visible during the final hold.                              |
 
 The [decoded portrait frames](samples/Madrid-Munich-Bangkok-Munich.jpg) show the requested route. I widened the framing around the moving plane after inspecting the first export. The final count uses unique stop coordinates, including the origin. Munich appears once and the two flights on the Munich–Bangkok corridor share a line.
 

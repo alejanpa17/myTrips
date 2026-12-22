@@ -8,12 +8,12 @@ The [studio](src/studio.ts) hides the preview and draws the prepared scene with 
 
 One first export and one repeat per build used the silent Madrid → Munich → Bangkok → Munich flight, 16:9 Cinematic Atlas, 3840 × 2160 at 60 fps, Fast anti-aliasing, Chromium 161 and Intel Iris Xe. Each measurement starts at the Download MP4 click and ends when the browser starts downloading. The dialog was open long enough for the new capability check to finish before the click.
 
-| Measurement | Visible preview | Offscreen export |
-|---|---:|---:|
-| First export | 21.17 s | 20.24 s |
-| Repeat export | 20.65 s | 18.26 s |
-| First export waiting for encoder capacity | 17.54 s | 17.05 s |
-| Repeat export waiting for encoder capacity | 17.94 s | 16.03 s |
+| Measurement                                | Visible preview | Offscreen export |
+| ------------------------------------------ | --------------: | ---------------: |
+| First export                               |         21.17 s |          20.24 s |
+| Repeat export                              |         20.65 s |          18.26 s |
+| First export waiting for encoder capacity  |         17.54 s |          17.05 s |
+| Repeat export waiting for encoder capacity |         17.94 s |          16.03 s |
 
 FFprobe found matching H.264 payloads, timestamps and durations for all 364 video packets across the four files. The first export saved 0.93 s after the click, and the repeat saved 2.39 s. These results include the earlier capability check and normal run-to-run variation. The encoder queue still accounts for most elapsed time. The app retains quality mode and Mediabunny's standard queue limit.
 
@@ -21,14 +21,14 @@ FFprobe found matching H.264 payloads, timestamps and durations for all 364 vide
 
 The [cached GPU renderer](PERFORMANCE.md#gpu-overlays--22-december-2026) cut average export time by **6.5%** across two pairs of full exports. Both builds used CanvasSource, Fast anti-aliasing, Cinematic Atlas, 16:9 and the same silent Madrid → Munich → Bangkok → Munich route. Chromium 161 ran on the Intel i7-1165G7 / Iris Xe laptop. The tiled build ran first in pair one and second in pair two. Machine performance varied between sessions, so the comparisons use fresh baselines.
 
-| 364 frames at 3840 × 2160, 60 fps | Tiled canvas | GPU overlays |
-|---|---:|---:|
-| Download click to start of download, pair one | 23.07 s | 21.66 s |
-| Download click to start of download, pair two | 26.40 s | 24.59 s |
-| Mean time in draw calls, including waits | 11.37 s | 2.34 s |
-| Mean time comparing overlay pixels | 8.61 s | 0 s |
-| Mean time in CanvasSource.add | 12.03 s | 19.31 s |
-| Overlay pixels uploaded per export | 200,232,960 | 5,334,440 |
+| 364 frames at 3840 × 2160, 60 fps             | Tiled canvas | GPU overlays |
+| --------------------------------------------- | -----------: | -----------: |
+| Download click to start of download, pair one |      23.07 s |      21.66 s |
+| Download click to start of download, pair two |      26.40 s |      24.59 s |
+| Mean time in draw calls, including waits      |      11.37 s |       2.34 s |
+| Mean time comparing overlay pixels            |       8.61 s |          0 s |
+| Mean time in CanvasSource.add                 |      12.03 s |      19.31 s |
+| Overlay pixels uploaded per export            |  200,232,960 |    5,334,440 |
 
 Each GPU run uploaded 35 textures and reused them 3,135 times. Of the 364 frames, 343 required no texture uploads for the overlay. Drawing and encoding overlap. The longer wait inside CanvasSource includes capture, submission and waiting for earlier work to finish.
 
@@ -42,11 +42,11 @@ The performance monitor records `canvasAdd` for the combined capture, encoding s
 
 On the Iris Xe laptop, three trials each of a 48-frame 4K60 Fast-mode flight segment gave median times of 10.03 s for the manual loop and 9.38 s for CanvasSource. The ranges overlapped. A separate check exported the entire silent Madrid → Munich → Bangkok → Munich flight, using the manual loop first.
 
-| 364 frames at 3840 × 2160, 60 fps | Manual loop | CanvasSource |
-|---|---:|---:|
-| Download click to start of download | 67.61 s | 68.83 s |
-| Drawing all frames | 33.94 s | 35.64 s |
-| Output size | 84.70 MB | 84.69 MB |
+| 364 frames at 3840 × 2160, 60 fps   | Manual loop | CanvasSource |
+| ----------------------------------- | ----------: | -----------: |
+| Download click to start of download |     67.61 s |      68.83 s |
+| Drawing all frames                  |     33.94 s |      35.64 s |
+| Output size                         |    84.70 MB |     84.69 MB |
 
 Both files decoded to 364 frames over 6.067 s. Timestamps, durations and keyframe positions matched. Of the 364 H.264 packets, 242 had identical payloads. Mean decoded SSIM was 0.9976 and the minimum was 0.9910. This pair showed no overall speedup. The change simplifies the export loop while keeping the same timing and format.
 
@@ -62,23 +62,23 @@ A separate Chromium media trace of a 26-frame export confirmed hardware accelera
 
 An isolated production build used the Madrid → Munich → Bangkok → Munich flight, Cinematic Atlas, 16:9, no music and the partial overlay renderer on the i7-1165G7 / Iris Xe laptop in Chromium 161.0.8219.4. After an eight-frame warm-up, each trial sampled frames 24–71 at 60 fps, starting at 0.40 s. All timings below include a final one-pixel WebGL read to wait for submitted rendering to complete. They exclude app startup, the export dialog and saving the file.
 
-| Work on the same 48 frames | Seconds |
-|---|---:|
-| Draw only, without creating video frames | 7.11 |
-| Draw and retain the video frames | 7.39, 8.16 |
-| Encode retained frames and finalize MP4, default quality | 5.19, 4.16, 3.05 |
-| Draw and encode together, default settings | 11.36, 12.61, 13.47 |
+| Work on the same 48 frames                               |             Seconds |
+| -------------------------------------------------------- | ------------------: |
+| Draw only, without creating video frames                 |                7.11 |
+| Draw and retain the video frames                         |          7.39, 8.16 |
+| Encode retained frames and finalize MP4, default quality |    5.19, 4.16, 3.05 |
+| Draw and encode together, default settings               | 11.36, 12.61, 13.47 |
 
 Retained frames are a diagnostic control. Keeping a full 4K trip in memory would be expensive. The first replay in each session was slower, including when the order of quality and realtime modes was reversed. Avoid adding stage totals or treating the fastest replay as a forecast for the full export.
 
 ### Alternatives tested
 
-| One change to the combined loop | Seconds | Observation |
-|---|---:|---|
-| Wait for `dequeue` instead of polling every 4 ms | 13.17 | No observed gain |
-| Raise pending request threshold from 5 to 12 | 11.06 | Final flush took 1.58 s versus 1.10–1.27 s in controls |
-| Use realtime latency mode | 12.38 | Within default run variation |
-| Lower target bitrate to 40 Mbps | 10.92, 13.44 | 3.73 MB versus 9.57 MB, with a different video stream |
+| One change to the combined loop                  |      Seconds | Observation                                            |
+| ------------------------------------------------ | -----------: | ------------------------------------------------------ |
+| Wait for `dequeue` instead of polling every 4 ms |        13.17 | No observed gain                                       |
+| Raise pending request threshold from 5 to 12     |        11.06 | Final flush took 1.58 s versus 1.10–1.27 s in controls |
+| Use realtime latency mode                        |        12.38 | Within default run variation                           |
+| Lower target bitrate to 40 Mbps                  | 10.92, 13.44 | 3.73 MB versus 9.57 MB, with a different video stream  |
 
 The default, queue and latency trials produced 48 packets with identical encoded payloads and timestamps in the first session. The examples are short and timings varied between sessions. Keep quality mode and the bounded queue. Choose a lower bitrate for file size only after checking image quality.
 
@@ -86,12 +86,12 @@ The default, queue and latency trials produced 48 packets with identical encoded
 
 The [WebGL renderer](src/studio.ts) requests antialiasing when creating its context. Chromium reported four samples per pixel on this laptop. An isolated browser override requested zero samples, leaving the renderer settings in the app unchanged.
 
-| 48-frame measurement | 4× MSAA | No MSAA |
-|---|---:|---:|
-| Rendering only | 7.11 s | 5.69 s |
-| Rendering and encoding | 11.36–13.47 s | 9.04–10.57 s |
-| GPU timer across both rendering passes during export | 6.76–8.36 s | 4.62–5.38 s |
-| Time waiting for the encoder queue | 7.68–9.56 s | 5.22–6.58 s |
+| 48-frame measurement                                 |       4× MSAA |      No MSAA |
+| ---------------------------------------------------- | ------------: | -----------: |
+| Rendering only                                       |        7.11 s |       5.69 s |
+| Rendering and encoding                               | 11.36–13.47 s | 9.04–10.57 s |
+| GPU timer across both rendering passes during export |   6.76–8.36 s |  4.62–5.38 s |
+| Time waiting for the encoder queue                   |   7.68–9.56 s |  5.22–6.58 s |
 
 Reducing rendering work also reduced the queue wait with the same encoder settings. These measurements overlap. The trace cannot separate every GPU driver wait, color conversion or hardware encoding operation.
 
@@ -117,14 +117,14 @@ The flight was Madrid → Munich → Bangkok → Munich. A default export contai
 
 ### Session A · Terrain detail and settings available today
 
-| Flight export | Wall time in seconds | Median or single run | Time saved vs full 1080p30 |
-| --- | --- | ---: | ---: |
-| 1080p30, full grid | 6.81, 7.80, 7.20 | 7.20 s | — |
-| 1080p30, intermediate grid | 6.52, 6.51, 5.86 | 6.51 s | 10% |
-| 1080p30, playback grid | 6.29, 5.25, 5.14 | 5.25 s | 27% |
-| 720p30, full grid | 4.92 | 4.92 s | 32% |
-| 1080p24, full grid | 5.37 | 5.37 s | 25% |
-| 1080p24, playback grid | 4.10 | 4.10 s | 43% |
+| Flight export              | Wall time in seconds | Median or single run | Time saved vs full 1080p30 |
+| -------------------------- | -------------------- | -------------------: | -------------------------: |
+| 1080p30, full grid         | 6.81, 7.80, 7.20     |               7.20 s |                          — |
+| 1080p30, intermediate grid | 6.52, 6.51, 5.86     |               6.51 s |                        10% |
+| 1080p30, playback grid     | 6.29, 5.25, 5.14     |               5.25 s |                        27% |
+| 720p30, full grid          | 4.92                 |               4.92 s |                        32% |
+| 1080p24, full grid         | 5.37                 |               5.37 s |                        25% |
+| 1080p24, playback grid     | 4.10                 |               4.10 s |                        43% |
 
 Users can choose **720p30** for a quick review or **1080p24** to keep the pixel dimensions. The latter creates 146 frames instead of 182 and changes motion smoothness. The single runs are directional. The two lighter grids were experiments in a separate build.
 
@@ -138,11 +138,11 @@ On the road test, the 30,012-vertex grid saved only **7%** (7.51 → 6.97 s). Te
 
 The same laptop and Chromium build ran much slower in this session. The reason is unknown. Use each session's own control. The percentages below cannot be added to the terrain gains above.
 
-| 1080p30 flight | Three runs in seconds | Median | Time saved | Median overlay upload | Median encoder queue wait |
-| --- | --- | ---: | ---: | ---: | ---: |
-| Full grid, current overlay | 22.71, 19.86, 20.22 | 20.22 s | — | 5.82 s | <0.001 s |
-| Full grid, alternative overlay | 17.84, 15.72, 18.10 | 17.84 s | 12% | 0.18 s | <0.001 s |
-| Playback grid, alternative overlay | 16.19, 16.76, 15.04 | 16.19 s | 20% | 0.21 s | 6.81 s |
+| 1080p30 flight                     | Three runs in seconds |  Median | Time saved | Median overlay upload | Median encoder queue wait |
+| ---------------------------------- | --------------------- | ------: | ---------: | --------------------: | ------------------------: |
+| Full grid, current overlay         | 22.71, 19.86, 20.22   | 20.22 s |          — |                5.82 s |                  <0.001 s |
+| Full grid, alternative overlay     | 17.84, 15.72, 18.10   | 17.84 s |        12% |                0.18 s |                  <0.001 s |
+| Playback grid, alternative overlay | 16.19, 16.76, 15.04   | 16.19 s |        20% |                0.21 s |                    6.81 s |
 
 This explains why the upload improvement did not translate directly into the same saving in wall time. Frames reached the encoder faster, and the combined version regularly waited for the pending queue to fall to five requests. Profiling only the drawing calls would have exaggerated the end-to-end benefit.
 
@@ -152,14 +152,14 @@ On the road test in session B the current path took 22.82 s, the overlay change 
 
 FFmpeg decoded the 1080p30 MP4s and compared corresponding frames using structural similarity (SSIM). The table shows the mean and worst frame for one comparison per variant. A score of 1 indicates a match at the reported precision. The scores include compression effects.
 
-| Comparison with current output | Flight mean | Flight minimum | Road mean | Road minimum |
-| --- | ---: | ---: | ---: | ---: |
-| Intermediate terrain | 0.9896 | 0.9827 | — | — |
-| Playback terrain | 0.9891 | 0.9821 | 0.9742 | 0.9494 |
-| Alternative overlay | 0.9928 | 0.9869 | 0.9851 | 0.9555 |
-| Playback terrain and alternative overlay | 0.9889 | 0.9822 | 0.9740 | 0.9493 |
+| Comparison with current output           | Flight mean | Flight minimum | Road mean | Road minimum |
+| ---------------------------------------- | ----------: | -------------: | --------: | -----------: |
+| Intermediate terrain                     |      0.9896 |         0.9827 |         — |            — |
+| Playback terrain                         |      0.9891 |         0.9821 |    0.9742 |       0.9494 |
+| Alternative overlay                      |      0.9928 |         0.9869 |    0.9851 |       0.9555 |
+| Playback terrain and alternative overlay |      0.9889 |         0.9822 |    0.9740 |       0.9493 |
 
-Two baseline flight exports in each session matched on all 182 frames. The first and second alternative-overlay exports differed on 180 frames (mean 0.9947). The second and third matched. That warrants comparing the canvas *before* encoding to isolate rasterization from compression. In the inspected road frame near Prague, the lighter grid softened the Alpine ridges. The inspected flight frame near Munich kept its label and route legible. These spot checks do not prove temporal stability.
+Two baseline flight exports in each session matched on all 182 frames. The first and second alternative-overlay exports differed on 180 frames (mean 0.9947). The second and third matched. That warrants comparing the canvas _before_ encoding to isolate rasterization from compression. In the inspected road frame near Prague, the lighter grid softened the Alpine ridges. The inspected flight frame near Munich kept its label and route legible. These spot checks do not prove temporal stability.
 
 ## Recommended implementation order
 
