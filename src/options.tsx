@@ -472,6 +472,37 @@ export function Look({ motion, studio }: { motion: boolean; studio?: Studio }) {
     </div>
   );
 }
+export function AntiAliasing({
+  enabled,
+  onChange,
+  disabled = false,
+}: {
+  enabled: boolean;
+  onChange: (enabled: boolean) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <div className="field">
+      <label htmlFor="antialias">Anti-aliasing</label>
+      <select
+        id="antialias"
+        aria-describedby="antialias-hint"
+        value={enabled ? "quality" : "fast"}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.value === "quality")}
+      >
+        <option value="quality">High quality</option>
+        <option value="fast">Fast</option>
+      </select>
+      <p id="antialias-hint">
+        {enabled
+          ? "Smooths vehicle edges and route lines in previews and exports."
+          : "Turns off edge smoothing for faster previews and exports. Fine lines may look jagged."}
+      </p>
+    </div>
+  );
+}
+
 export function Settings({ close }: { close: () => void }) {
   const settings = useStore((s) => s.settings);
   const [s, set] = useState<Sources>(settings);
@@ -492,6 +523,10 @@ export function Settings({ close }: { close: () => void }) {
           ))}
         </select>
       </label>
+      <AntiAliasing
+        enabled={s.antialias}
+        onChange={(antialias) => set({ ...s, antialias })}
+      />
       <Toggle value={miles} set={units}>
         Use miles for this project
       </Toggle>

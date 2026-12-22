@@ -30,6 +30,12 @@ Use localhost or HTTPS. WebGL2 is required. Export also needs a browser and devi
 6. **Style** controls the six themes, relief, layers, colors, lights and focus effects. Move an effect to zero to disable it. In Political Map select a country and adjust its fill. **Motion** sets camera zoom, pitch, intro and outro rotation, travel speed, vehicle size, paint, altitude, contrails and the original instrumental score. The Motion speed slider changes the exported duration.
 7. Choose 16:9, 9:16, 1:1 or 4:5 above the preview. **Export video** offers short sides of 360, 720, 1080 or 2160 pixels and 24, 30 or 60 fps. Keep the tab open. The finished file downloads without a watermark. Basic source credits are stored in the MP4 comment field. Platforms may discard metadata, so include applicable [map and imagery credits](CREDITS.md) in the post or accompanying description.
 
+### Anti-aliasing
+
+Choose **High quality** (default) or **Fast** in **Settings** or **Export video**. High quality requests edge smoothing for vehicles and route lines. Fast turns it off to reduce GPU work, which can help at 4K. Fine edges may look jagged. Both modes keep your chosen resolution and frame rate.
+
+The choice applies to previews and exports for all projects in this browser. Save it in Settings or change it immediately in the export dialog. The globe reloads briefly and keeps your timeline position.
+
 ## Find a destination
 
 Try `Hallstatt, Austria`, `Santa Cruz España`, `Paris TX`, `München` or `47.56, 13.65`. Use ↑ and ↓ to choose a match, Enter to add it and Escape to close. A country adds its capital with the country code. For example, paste `MAD > Hallstatt > Liechtenstein > MUC` to visit Madrid, Hallstatt, Vaduz and Munich. Review the region, country and airport codes in each dropdown. Edit unmatched entries before adding the route.

@@ -54,7 +54,7 @@ import { project } from "./config";
 import { filename } from "./routeFile";
 import { type DB, openDirectory } from "./directory";
 import { RoutePanel, Modal, Icon } from "./ui";
-import { Look, Settings } from "./options";
+import { AntiAliasing, Look, Settings } from "./options";
 import { vehicles } from "./vehicles";
 import { score } from "./audio";
 import "@fontsource-variable/manrope";
@@ -118,7 +118,9 @@ function App() {
     useStore();
   const { name, options: o, stops } = trip;
   const [db, directory] = useState<DB>(),
-    [studio, setStudio] = useState<Studio>();
+    [instance, setStudio] = useState<Studio>();
+  const { antialias } = settings;
+  const studio = instance?.antialias === antialias ? instance : undefined;
   const roads = useRoads(stops, settings, ready);
   const {
     pace,
@@ -235,12 +237,6 @@ function App() {
   }
   useEffect(() => {
     void restore();
-    createStudio(canvas.current!)
-      .then(setStudio)
-      .catch((e) => {
-        load("");
-        notice("Could not initialize WebGL2. " + e);
-      });
     let close: (() => void) | undefined;
     let cancelled = false;
     void offline.then((cacheName) => {
@@ -257,6 +253,24 @@ function App() {
       close?.();
     };
   }, []);
+  // WebGL context attributes are fixed at creation. The keyed canvas and
+  // its renderer change together, leaving the editor and playhead intact.
+  useEffect(() => {
+    if (!ready) return;
+    const controller = new AbortController();
+    setStudio(undefined);
+    load("Loading Earth");
+    createStudio(canvas.current!, antialias, controller.signal)
+      .then((next) => {
+        if (!controller.signal.aborted) setStudio(next);
+      })
+      .catch((e) => {
+        if (controller.signal.aborted) return;
+        load("");
+        notice("Could not initialize WebGL2. " + e);
+      });
+    return () => controller.abort();
+  }, [ready, antialias]);
   useEffect(() => {
     if (!studio || !ready || roads.loading) return;
     const controller = new AbortController();
@@ -528,6 +542,7 @@ function App() {
             }}
           >
             <canvas
+              key={antialias ? "quality" : "fast"}
               ref={canvas}
               aria-label="Animated travel globe"
               onPointerDown={(e) => {
@@ -946,6 +961,13 @@ function App() {
               </select>
             </label>
           </div>
+          <AntiAliasing
+            enabled={antialias}
+            disabled={busy}
+            onChange={(enabled) =>
+              configure({ ...settings, antialias: enabled })
+            }
+          />
           <p>
             {output.width} × {output.height} ·{" "}
             {o.sound ? "With music" : "Silent"} · Rendered on this device
@@ -970,9 +992,10 @@ function App() {
               onClick={download}
             >
               <Download size={17} />
-              Download MP4
+              {loading || "Download MP4"}
             </button>
           )}
+          {!studio && !loading && msg && <p role="alert">{msg}</p>}
           {error && <p role="alert">{error}</p>}
         </Modal>
       )}

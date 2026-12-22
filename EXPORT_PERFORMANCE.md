@@ -47,7 +47,9 @@ Reducing rendering work also reduced the queue wait with the same encoder settin
 
 The full 364-frame flight took **69.25 s without MSAA**, compared with **96.68 s** in the earlier partial-overlay run with 4× MSAA. Both files decoded at 3840 × 2160 and 60 fps over 6.067 seconds. The GPU timer fell from 53.51 s to 31.55 s and queue wait fell from 54.07 s to 30.52 s. The 28.4% reduction in elapsed time is one comparison on this laptop.
 
-Across all 364 decoded frames FFmpeg reported mean SSIM of 0.9958 and a minimum of 0.9907. At 1.03 seconds the aircraft silhouette and route line showed more stair-stepping without MSAA. For a speed option, test disabling MSAA at 4K while keeping the existing quality setting available. Check thin lines in motion and compare preview and export before changing defaults.
+Across all 364 decoded frames FFmpeg reported mean SSIM of 0.9958 and a minimum of 0.9907. At 1.03 seconds the aircraft silhouette and route line showed more stair-stepping without MSAA. The [anti-aliasing setting](README.md#anti-aliasing) now offers this tradeoff as **Fast**. **High quality** remains the default. The browser determines the sample count when antialiasing is enabled.
+
+Selecting **Fast** in the production export dialog switched the WebGL sample count from four to zero on the test laptop. The globe took 3.19 s to reload before download. The subsequent 4K60 export took 65.91 s. FFprobe decoded 364 frames, and all H.264 packet checksums, timestamps and durations matched the earlier no-MSAA experiment.
 
 ## Earlier export study
 

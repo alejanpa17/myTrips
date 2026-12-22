@@ -32,16 +32,11 @@ type City = {
   lat: number;
   lon: number;
 };
-export async function createStudio(canvas: HTMLCanvasElement) {
-  const renderer = new T.WebGLRenderer({
-    canvas,
-    antialias: true,
-    alpha: false,
-    preserveDrawingBuffer: true,
-    powerPreference: "high-performance",
-  });
-  renderer.toneMapping = T.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.1;
+export async function createStudio(
+  canvas: HTMLCanvasElement,
+  antialias: boolean,
+  signal: AbortSignal,
+) {
   const loader = new T.TextureLoader();
   const models = new Map<string, T.Group>();
   const gltf = new GLTFLoader();
@@ -54,14 +49,34 @@ export async function createStudio(canvas: HTMLCanvasElement) {
   const [world, depth, dem, atlas, flags] = await Promise.all([
     loader.loadAsync("./earth.jpg"),
     loader.loadAsync("./depth.jpg"),
-    fetch("./heights.bin").then((r) => r.arrayBuffer()),
+    fetch("./heights.bin", { signal }).then((r) => r.arrayBuffer()),
     loadAtlas(),
-    fetch("./flags.png")
+    fetch("./flags.png", { signal })
       .then((r) => r.blob())
       .then((blob) => createImageBitmap(blob)),
     loadModel("plane"),
     document.fonts.load('800 32px "Manrope Variable"'),
   ]);
+  signal.throwIfAborted();
+  const renderer = new T.WebGLRenderer({
+    canvas,
+    antialias,
+    alpha: false,
+    preserveDrawingBuffer: true,
+    powerPreference: "high-performance",
+  });
+  renderer.toneMapping = T.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.1;
+  signal.addEventListener(
+    "abort",
+    () => {
+      renderer.dispose();
+      renderer.forceContextLoss();
+      flags.close();
+      atlas.bitmap.close();
+    },
+    { once: true },
+  );
   const base = new Relief(new Uint16Array(dem));
   let relief: Provider = base;
   const map = earth(world, depth, atlas);
@@ -776,6 +791,7 @@ export async function createStudio(canvas: HTMLCanvasElement) {
     return p && geo(p.normalize());
   }
   return {
+    antialias,
     draw,
     resize,
     prepare,

@@ -44,6 +44,7 @@ export const sources = {
   key: "",
   detail: false,
   preview: 720,
+  antialias: true,
   credit: "",
 };
 export type Sources = typeof sources;
