@@ -107,11 +107,22 @@ npm run showcase -- --uhd
 
 `npm run check` runs Vitest, type checking, production bundling and Playwright. The Playwright server uses the existing production build on port 4173. Use `npm run samples` after building to repeat just the six themes × two modes test. It exports twelve short 640×360 clips at 24 fps and saves decoded stills and an FFprobe report in `samples/`. Another test exports a portrait clip while offline. `npm run showcase` creates a 1920×1080 Atlantic crossing with music through the production interface. It checks H.264, audio, frame count, rate and duration with FFprobe and decodes the video with FFmpeg. The portrait switch produces 1080×1920. The UHD switch tests a faster 3840×2160 export at 60 fps. These binaries are test dependencies only. Generated samples are ignored by Git.
 
-To reproduce the real road sample, opt into one routing request by setting `ROAD_SAMPLE=1` for `npx playwright test tests/road-sample.spec.ts`. After the first run the test reuses the service response in `.cache/inn.json`. It reloads offline, verifies the IndexedDB route and compares the preview to the encoder input. Public service data may change. The normal suite uses mocked routing responses.
+The road sample replays the recorded [Innsbruck–Prague track](scripts/inn-prague.json.gz), reloads offline, verifies the IndexedDB route and compares the preview to the encoder input. To opt into one public routing request, set `ROAD_SAMPLE=1` for `npx playwright test tests/road-sample.spec.ts`. This mode reuses the service response in `.cache/inn.json` after the first run. Public service data may change.
+
+### Browser checks in CI
+
+Run `npm run build` first for either suite. Both use the production build.
+
+| Trigger | Command | Coverage |
+|---|---|---|
+| Every branch push and pull request into `main` | `npm run e2e:smoke` | Appearance, data, editor, export, route-file and search specs, including offline use, cancellation and small MP4 exports |
+| Manual run or nightly at 03:23 UTC | `npm run e2e` | All smoke tests plus anti-aliasing, Evenes, motion, performance, the recorded road sample, routing, all theme samples and 1080p story parity |
+
+On GitHub's Ubuntu runner, Playwright uses Chromium for browser checks and the installed Google Chrome for specs that require H.264. Failed runs retain the HTML report and traces for seven days. Download the Playwright artifact from the run summary, extract it and run `npx playwright show-report playwright-report` from the extracted directory.
 
 ## Deployment
 
-Deploy only `dist/`. All asset paths are relative so the application also works in a repository subdirectory. In the repository's **Settings → Pages**, choose **GitHub Actions** as the source. The [Pages workflow](.github/workflows/pages.yml) installs locked packages, runs the unit tests, builds the site and publishes that directory on pushes to main or manual dispatch. The browser test suite and showcase can be run locally before pushing. Deploy through HTTPS with the generated `sw.js` in the site root alongside `index.html`.
+Deploy only `dist/`. All asset paths are relative so the application also works in a repository subdirectory. In the repository's **Settings → Pages**, choose **GitHub Actions** as the source. The [Pages workflow](.github/workflows/pages.yml) publishes only on pushes to `main` after both the unit/build job and the Playwright job pass. Pull requests, other branch pushes, manual runs and nightly checks cannot deploy. Deploy through HTTPS with the generated `sw.js` in the site root alongside `index.html`.
 
 ## Refresh derived assets
 

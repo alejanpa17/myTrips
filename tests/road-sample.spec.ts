@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { existsSync, readFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
+import { gunzipSync } from "node:zlib";
 import ffprobe from "@ffprobe-installer/ffprobe";
 import ffmpeg from "@ffmpeg-installer/ffmpeg";
 import { ready, replaceTrip, compareExportFrames } from "./helpers";
@@ -9,14 +10,21 @@ test("Innsbruck to Prague on a cached full OSRM route", async ({
   page,
   context,
 }) => {
-  test.skip(
-    !process.env.ROAD_SAMPLE,
-    "Opt in to one public routing request with ROAD_SAMPLE=1",
-  );
   test.setTimeout(900000);
   mkdirSync(".cache", { recursive: true });
   mkdirSync("samples", { recursive: true });
   const source = ".cache/inn.json";
+  // The committed track and distance come from the same OSRM response.
+  const recorded = {
+    distance: 548941.3,
+    geometry: {
+      type: "LineString",
+      coordinates: JSON.parse(
+        gunzipSync(readFileSync("scripts/inn-prague.json.gz")).toString(),
+      ),
+    },
+  };
+  const live = process.env.ROAD_SAMPLE === "1";
   let requests = 0;
   await context.route("https://routing.openstreetmap.de/**", async (route) => {
     requests++;
@@ -25,6 +33,8 @@ test("Innsbruck to Prague on a cached full OSRM route", async ({
       "/routed-car/route/v1/driving/11.39454,47.26266;14.42076,50.08804",
     );
     expect(url.searchParams.get("overview")).toBe("full");
+    if (!live)
+      return route.fulfill({ json: { code: "Ok", routes: [recorded] } });
     if (!existsSync(source)) {
       const response = await route.fetch();
       if (!response.ok()) return route.fulfill({ response });
@@ -41,7 +51,9 @@ test("Innsbruck to Prague on a cached full OSRM route", async ({
   await page.getByText("Use real roads", { exact: true }).click();
   const play = page.getByLabel("Play", { exact: true });
   await expect(play).toBeEnabled();
-  const route = JSON.parse(readFileSync(source, "utf8")).routes[0];
+  const route = live
+    ? JSON.parse(readFileSync(source, "utf8")).routes[0]
+    : recorded;
   expect(route.geometry.coordinates.length).toBeGreaterThan(2000);
   const label = await page.locator(".segment span").innerText();
   expect(Math.abs(parseInt(label) - route.distance / 1000)).toBeLessThan(3);
