@@ -58,11 +58,21 @@ Each part uses the same reference that Step 4 passed. FFprobe compares dimension
 
 ### 5.1 · Editor
 
-- [x] `refactor: split the editor and isolate playback state` passed formatting, lint, type checking, 50 unit tests, the production build and 27 browser tests (3.5 minutes). All 1,823 video packets matched.
+- [x] [`2847818`](https://github.com/alejanpa17/myTrips/commit/2847818b981b4e2adf6ed5abe25c791c05464086) · `refactor: split the editor and isolate playback state` passed formatting, lint, type checking, 50 unit tests, the production build and 27 browser tests (3.5 minutes). All 1,823 video packets matched.
 
 The editor now separates studio setup, directory startup, playback, keyboard shortcuts, projects and export into hooks. The header, sidebar, destination list, player and dialogs have separate components. `App` is 79 lines, and the route panel is 209. Zustand holds transient playback data separately from the project options that participate in autosave and undo.
 
 An additional Chromium check verified Space to play and pause, rate changes, single-frame seeking, undo and redo. An IndexedDB write counter confirmed playback did not save the project and a music option change did.
+
+The [editor run](https://github.com/alejanpa17/myTrips/actions/runs/51188028840) passed both jobs and skipped deployment.
+
+### 5.2 · Studio
+
+- [x] `refactor: separate studio rendering and reuse route buffers` passed formatting, lint, type checking, 50 unit tests, the production build and 27 browser tests (3.5 minutes). All 1,823 video packets matched.
+
+`createStudio` now coordinates seven [render modules](/docs/architecture.md#studio-resources) in 65 lines. The public methods and their call order are unchanged. The modules reuse the camera pose, geographic coordinates, route points and line buffers. Buffer growth and first-use caches still allocate. The existing timeline, story and Three.js internals also create temporary objects. No zero-allocation claim is made for the whole application.
+
+A separate comparison with the previous studio checked 120 nonsequential seeks across flight, recorded road, helicopter, contrails, orbit and overview views. Positions and line styles matched for all 125,584 visible segments.
 
 See the [branch runs](https://github.com/alejanpa17/myTrips/actions/workflows/pages.yml?query=branch%3Arefactor%2Frepo-cleanup) for browser results and the deployment guard on each revision.
 

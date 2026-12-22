@@ -35,6 +35,22 @@ Cross-folder imports use `@/` for [src](/src). Imports within a folder stay rela
 5. **Overlay.** The [overlay renderer](/src/render/overlay.ts) caches reusable artwork such as flags and text. Placement, scale and opacity still follow the sampled frame. The studio uploads new textures before the final scene pass.
 6. **Export.** Opening the dialog starts the [H.264 capability check](/src/export/export.ts). Download waits for fonts and the selected configuration. The studio uses a second WebGL renderer on an OffscreenCanvas when available and falls back to the hidden preview canvas. Mediabunny takes the rendered canvas through `CanvasSource`, optionally adds [synthesized audio](/src/export/audio.ts) as AAC and finalizes an in-memory MP4. Cancellation stops the loop and releases unfinished output.
 
+## Studio resources
+
+[The studio](/src/render/studio.ts) keeps one prepared scene for preview and export. Each draw updates the view, vehicles, routes and labels in order before submitting both passes. The modules share these resources for the lifetime of a studio.
+
+| Module                                       | Responsibility                                                                                                                                         |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| [Globe](/src/render/globe.ts)                | Load the map, terrain, atlas and flags. Prepare route-specific imagery and elevation data, sample surface heights and pick map coordinates.            |
+| [Pipeline](/src/render/pipeline.ts)          | Own the cameras and renderers, resize the terrain target and overlay, apply post-processing and release WebGL contexts on abort.                       |
+| [Scene view](/src/render/sceneView.ts)       | Apply the sampled camera pose, sun and highlights. Return the vehicle location, scale and view basis for this draw.                                    |
+| [Route sampler](/src/render/routeSampler.ts) | Apply elevation and flight height along a leg. Immediate height queries share a scratch vector. Callers retaining a point supply a destination vector. |
+| [Vehicle layer](/src/render/vehicleLayer.ts) | Load models and update incoming and outgoing vehicles, depth masks, shadows and animation.                                                             |
+| [Route lines](/src/render/routeLines.ts)     | Draw the current route, completed legs and contrails. Keep road bends at each detail level and reuse line buffers across seeks.                        |
+| [Labels](/src/render/labels.ts)              | Project night lights, draw the story and place country and city labels around it.                                                                      |
+
+The pose and sample buffers belong to the current draw. The next draw can overwrite them. Export awaits canvas submission before requesting another frame. Aborting the studio releases the renderers and closes the flag and atlas bitmaps.
+
 ## Workers and offline assets
 
 - [The search worker](/src/search/places.worker.ts) builds the place index and looks up destinations. [The directory](/src/search/directory.ts) matches responses to request IDs. Cancelling a lookup removes its callback, so a late reply cannot replace newer suggestions.

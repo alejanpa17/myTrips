@@ -22,18 +22,22 @@ export const clamp = (n: number, min = 0, max = 1) =>
   Math.min(max, Math.max(min, n));
 export const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 export const ease = (t: number) => clamp(t) ** 2 * (3 - 2 * clamp(t)); // cubic Bezier (0,0,1,1)
-export function unit({ lat, lon }: Point) {
+export function unit(point: Point) {
+  return unitInto(point, new V());
+}
+export function unitInto({ lat, lon }: Point, target: V) {
   const c = Math.cos(lat * rad);
-  return new V(
+  return target.set(
     Math.sin(lon * rad) * c,
     Math.sin(lat * rad),
     Math.cos(lon * rad) * c,
   );
 }
-export const geo = (p: V): Point => ({
-  lat: Math.asin(clamp(p.y, -1, 1)) / rad,
-  lon: Math.atan2(p.x, p.z) / rad,
-});
+export function geo(p: V, target: Point = { lat: 0, lon: 0 }): Point {
+  target.lat = Math.asin(clamp(p.y, -1, 1)) / rad;
+  target.lon = Math.atan2(p.x, p.z) / rad;
+  return target;
+}
 const north = new V(0, 1, 0);
 export function arc(a: V, b: V) {
   const axis = a.clone().cross(b);
@@ -44,12 +48,12 @@ export function arc(a: V, b: V) {
   return {
     km: angle * R,
     axis,
-    at: (u: number) =>
+    at: (u: number, target = new V()) =>
       u <= 0
-        ? a.clone()
+        ? target.copy(a)
         : u >= 1
-          ? b.clone()
-          : a.clone().applyAxisAngle(axis, angle * u),
+          ? target.copy(b)
+          : target.copy(a).applyAxisAngle(axis, angle * u),
   };
 }
 export const flying = (mode: string) =>
@@ -61,7 +65,7 @@ export function path(points: Point[]) {
     km += segment.km;
     return { ...segment, end: km };
   });
-  function at(t: number) {
+  function at(t: number, target?: V) {
     const d = km * clamp(t);
     let l = 0,
       r = segments.length - 1;
@@ -71,7 +75,7 @@ export function path(points: Point[]) {
       else r = m;
     }
     const seg = segments[l];
-    return seg.at(seg.km ? 1 - (seg.end - d) / seg.km : 0);
+    return seg.at(seg.km ? 1 - (seg.end - d) / seg.km : 0, target);
   }
   return { km, at, segments };
 }
