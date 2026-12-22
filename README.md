@@ -28,7 +28,7 @@ Use localhost or HTTPS. WebGL2 is required. Export also needs a browser and devi
 4. Click the file icon next to **Destinations** to append a GPX track, GPX waypoints, KML LineString, GeoJSON points or LineStrings, or a text list. Start an empty project to use a track by itself. Each track becomes a leg with two named endpoints and intermediate coordinates. Give the endpoints short names for the film.
 5. Choose the transport between two stops. Aircraft use great circles. Imported GPS tracks take priority. For a car, convertible, camper van, motorcycle, bus, bicycle or walking leg, choose **Use real roads** once to enable automatic routing. Routes are prepared before playback and saved in IndexedDB. A **Direct** warning identifies a leg that will follow the terrain between the two points. Trains and boats need imported tracks for an accurate path.
 6. **Style** controls the six themes, relief, layers, colors, lights and focus effects. Move an effect to zero to disable it. In Political Map select a country and adjust its fill. **Motion** sets camera zoom, pitch, intro and outro rotation, travel speed, vehicle size, paint, altitude, contrails and the original instrumental score. The Motion speed slider changes the exported duration.
-7. Choose 16:9, 9:16, 1:1 or 4:5 above the preview. **Export video** offers short sides of 360, 720, 1080 or 2160 pixels and 24, 30 or 60 fps. Keep the tab open. The preview hides during export while the dialog shows progress and estimated time remaining. Finishing or cancelling restores the preview at your playhead. The finished file downloads without a watermark. Basic source credits are stored in the MP4 comment field. Platforms may discard metadata, so include applicable [map and imagery credits](CREDITS.md) in the post or accompanying description.
+7. Choose 16:9, 9:16, 1:1 or 4:5 above the preview. **Export video** offers short sides of 360, 720, 1080 or 2160 pixels and 24, 30 or 60 fps. Keep the tab open. The preview hides during export while the dialog shows progress and estimated time remaining. Finishing or cancelling restores the preview at your playhead. The finished file downloads without a watermark. Basic source credits are stored in the MP4 comment field. Platforms may discard metadata, so include applicable [map and imagery credits](/CREDITS.md) in the post or accompanying description.
 
 ### Anti-aliasing
 
@@ -40,7 +40,7 @@ The choice applies to previews and exports for all projects in this browser. Sav
 
 Try `Hallstatt, Austria`, `Santa Cruz España`, `Paris TX`, `München` or `47.56, 13.65`. Use ↑ and ↓ to choose a match, Enter to add it and Escape to close. A country adds its capital with the country code. For example, paste `MAD > Hallstatt > Liechtenstein > MUC` to visit Madrid, Hallstatt, Vaduz and Munich. Review the region, country and airport codes in each dropdown. Edit unmatched entries before adding the route.
 
-The first production visit caches 7.18 MB of search data covering 243,856 populated places, 250 countries and territories and 9,702 airport and exact-code records. Additional village files load by name prefix and work offline after their first lookup. The geographic data comes from GeoNames (CC BY 4.0), OurAirports and Natural Earth (public domain). See [credits](CREDITS.md) and [measurements](RESEARCH.md#destination-search).
+The first production visit caches 7.18 MB of search data covering 243,856 populated places, 250 countries and territories and 9,702 airport and exact-code records. Additional village files load by name prefix and work offline after their first lookup. The geographic data comes from GeoNames (CC BY 4.0), OurAirports and Natural Earth (public domain). See [credits](/CREDITS.md) and [measurements](/docs/research.md#destination-search).
 
 ## Save or share a route
 
@@ -72,7 +72,7 @@ Existing projects keep their saved theme settings. Select **Style → Cinematic 
 
 In **Motion**, set **Outro length (s)** to 0 to end the film on the last leg. **Overview Title** defaults to “Travel Wrapped” and appears above the distance in the closing card. Edit it for each project or clear it to hide the heading. The project name and export filename stay the same.
 
-Run `npx playwright test tests/story.spec.ts` after building for a portrait export and frame comparisons. See [the visual audit](VISUAL_GAP.md) for the comparison with the reference stills.
+Run `npx playwright test tests/story.spec.ts` after building for a portrait export and frame comparisons. See [the visual audit](/docs/research.md#visual-audit) for the comparison with the reference stills.
 
 ## Privacy and offline use
 
@@ -89,7 +89,9 @@ All online enhancements are opt-in. Use HTTPS endpoints that allow cross-origin 
 
 ## Implementation
 
-React, TypeScript, Vite, Tailwind, Zustand and Lucide make up the editor. A [reproduced polar framing failure](RESEARCH.md) triggered the prompt's early renderer fallback. Three.js renders Earth, depth-aware post-processing, models and route lines with WebGL2. Other canvases prepare textures. An offscreen worker decodes a local PMTiles MVT archive. A main-thread path handles browsers without OffscreenCanvas. The timeline samples spherical arcs or cumulative GPS distances and applies a critically damped tracking filter sampled at the requested time. Terrain uses camera-centered rings with denser geometry near the subject, bilinear height samples and generated normals.
+See the [architecture guide](/docs/architecture.md) for the path from a stop to an encoded frame and the [performance guide](/docs/performance.md) for the measurement tools.
+
+React, TypeScript, Vite, Tailwind, Zustand and Lucide make up the editor. A [polar framing experiment](/docs/research.md#first-projection-experiment) led to the choice of a spherical renderer. Three.js renders Earth, depth-aware post-processing, models and route lines with WebGL2. Other canvases prepare textures. An offscreen worker decodes a local PMTiles MVT archive. A main-thread path handles browsers without OffscreenCanvas. The timeline samples spherical arcs or cumulative GPS distances and applies a critically damped tracking filter sampled at the requested time. Terrain uses camera-centered rings with denser geometry near the subject, bilinear height samples and generated normals.
 
 Preview and export take turns drawing the same prepared scene on the main thread. The first export creates a separate WebGL2 renderer on an OffscreenCanvas. It reuses that renderer on subsequent exports and shrinks its drawing buffer between runs. If offscreen WebGL2 is unavailable, the hidden preview canvas handles the export. Mediabunny CanvasSource captures the canvas at each frame index divided by the selected frame rate, manages WebCodecs H.264 encoding and waits for capacity before the next frame. The MP4 can include a Web Audio soundtrack encoded as AAC. Rendering speed changes the wait time. Browser codecs, rasterization, font coverage and different source data can change output across devices.
 
@@ -97,11 +99,11 @@ Preview and export take turns drawing the same prepared scene on the main thread
 
 Run `npm ci` at the repository root to install the app and lint tools from the same lockfile. Use `npm run format` to apply Prettier, `npm run format:check` to check formatting without writing files, and `npm run lint` for ESLint and React Hooks checks. CI runs both checks before the unit tests and treats lint warnings as failures.
 
-The app uses TypeScript 7. The [lint workspace](tools/lint/package.json) provides TypeScript 6 for [typescript-eslint's compiler API requirements](https://github.com/typescript-eslint/typescript-eslint/issues/12518). The root `ts-api-utils` override keeps that dependency on the same API as the parser. Update the two TypeScript 6 pins together.
+The app uses TypeScript 7. The [lint workspace](/tools/lint/package.json) provides TypeScript 6 for [typescript-eslint's compiler API requirements](https://github.com/typescript-eslint/typescript-eslint/issues/12518). The root `ts-api-utils` override keeps that dependency on the same API as the parser. Update the two TypeScript 6 pins together.
 
 ## Test and generate samples
 
-See [the validation record](VALIDATION.md) for measured export properties, test coverage and device limitations.
+See [the validation record](/docs/validation.md) for measured export properties, test coverage and device limitations.
 
 ```sh
 npx playwright install chromium
@@ -113,7 +115,7 @@ npm run showcase -- --uhd
 
 `npm run check` runs Vitest, type checking, production bundling and Playwright. The Playwright server uses the existing production build on port 4173. Use `npm run samples` after building to repeat just the six themes × two modes test. It exports twelve short 640×360 clips at 24 fps and saves decoded stills and an FFprobe report in `samples/`. Another test exports a portrait clip while offline. `npm run showcase` creates a 1920×1080 Atlantic crossing with music through the production interface. It checks H.264, audio, frame count, rate and duration with FFprobe and decodes the video with FFmpeg. The portrait switch produces 1080×1920. The UHD switch tests a faster 3840×2160 export at 60 fps. These binaries are test dependencies only. Generated samples are ignored by Git.
 
-The road sample replays the recorded [Innsbruck–Prague track](scripts/inn-prague.json.gz), reloads offline, verifies the IndexedDB route and compares the preview to the encoder input. To opt into one public routing request, set `ROAD_SAMPLE=1` for `npx playwright test tests/road-sample.spec.ts`. This mode reuses the service response in `.cache/inn.json` after the first run. Public service data may change.
+The road sample replays the recorded [Innsbruck–Prague track](/scripts/inn-prague.json.gz), reloads offline, verifies the IndexedDB route and compares the preview to the encoder input. To opt into one public routing request, set `ROAD_SAMPLE=1` for `npx playwright test tests/road-sample.spec.ts`. This mode reuses the service response in `.cache/inn.json` after the first run. Public service data may change.
 
 ### Browser checks in CI
 
@@ -130,7 +132,7 @@ Failed jobs retain the HTML report and traces for seven days. Download the Playw
 
 ## Deployment
 
-Deploy only `dist/`. All asset paths are relative so the application also works in a repository subdirectory. In the repository's **Settings → Pages**, choose **GitHub Actions** as the source. The [Pages workflow](.github/workflows/pages.yml) publishes only on pushes to `main` after both the unit/build job and the Playwright job pass. Pull requests, other branch pushes, manual runs and nightly checks cannot deploy. Deploy through HTTPS with the generated `sw.js` in the site root alongside `index.html`.
+Deploy only `dist/`. All asset paths are relative so the application also works in a repository subdirectory. In the repository's **Settings → Pages**, choose **GitHub Actions** as the source. The [Pages workflow](/.github/workflows/pages.yml) publishes only on pushes to `main` after both the unit/build job and the Playwright job pass. Pull requests, other branch pushes, manual runs and nightly checks cannot deploy. Deploy through HTTPS with the generated `sw.js` in the site root alongside `index.html`.
 
 ## Refresh derived assets
 
@@ -149,7 +151,7 @@ node scripts/flags.mjs
 node scripts/icon.mjs
 ```
 
-The model generator constructs original glTF meshes from hull stations, profiles and individual components. The icons script requires Playwright Chromium. Flags are the 4×3 SVGs in flag-icons. See [CREDITS.md](CREDITS.md) and [the MIT license](LICENSE).
+The model generator constructs original glTF meshes from hull stations, profiles and individual components. The icons script requires Playwright Chromium. Flags are the 4×3 SVGs in flag-icons. See [CREDITS.md](/CREDITS.md) and [the MIT license](/LICENSE).
 
 ## Limits
 

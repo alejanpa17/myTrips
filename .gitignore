@@ -5,6 +5,7 @@ test-results/
 playwright-report/
 samples/
 /performance/
+/docs/performance/data/local/
 *.local
 *.log
 public/credits.txt

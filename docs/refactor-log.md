@@ -6,7 +6,7 @@ Work started from `main` at `57dc43e` on `refactor/repo-cleanup`. Each step stop
 
 - [x] [`7d152ba`](https://github.com/alejanpa17/myTrips/commit/7d152baebb6d9a9c916227175c2a5e6fa33221da) · `ci: gate Pages deployment on Playwright browser tests`
 - [x] [`d5abc69`](https://github.com/alejanpa17/myTrips/commit/d5abc69741336819772cd2f86eaaa8734af23e43) · `ci: run AAC exports on macOS and split the full browser suite`
-- [x] Run the smoke suite on branch pushes and pull requests into `main`. Run the full suite on manual dispatch and nightly. See the [suite definitions](../README.md#browser-checks-in-ci).
+- [x] Run the smoke suite on branch pushes and pull requests into `main`. Run the full suite on manual dispatch and nightly. See the [suite definitions](/README.md#browser-checks-in-ci).
 - [x] Keep reports and failure traces for seven days. Restrict Pages publishing to pushes on `main` that pass both jobs.
 - [x] Include the road export in the full suite using the recorded 7,468-point route. The optional live request remains available locally.
 
@@ -29,7 +29,7 @@ The [Step 2 run](https://github.com/alejanpa17/myTrips/actions/runs/51176510870)
 
 ## Step 3 · Source folders and imports
 
-- [x] `refactor: organize source modules by responsibility` moves all 42 files with `git mv` into `app`, `ui`, `render`, `story`, `search`, `export`, `state`, `data` and `perf`. All eight unit test files stay beside their modules.
+- [x] [`cd93a3a`](https://github.com/alejanpa17/myTrips/commit/cd93a3a943631f492faf9afacc04ee7b453849e8) · `refactor: organize source modules by responsibility` moves all 42 files with `git mv` into `app`, `ui`, `render`, `story`, `search`, `export`, `state`, `data` and `perf`. All eight unit test files stay beside their modules.
 - [x] Map `@/` to `src/` in TypeScript and the Vite config shared by Vitest. Update cross-folder imports, Playwright, the HTML entry point, data scripts, Prettier exclusions and documentation links.
 - [x] Check all moved files against Step 2 after normalizing paths and formatting. No logic changes or stale source paths were found.
 
@@ -37,11 +37,23 @@ Both workers moved with their callers. Their production bundles and the CSS matc
 
 Formatting, lint, type checking, 50 unit tests, the production build and all 27 Playwright tests passed locally. The browser suite took 3.1 minutes. Across all 17 regenerated MP4s, FFprobe confirmed identical dimensions, frame rates, frame counts, durations and all 1,823 encoded video packet hashes and timestamps against Step 2. The offline 1080p test matched the preview at all 20 sampled times.
 
+The [Step 3 run](https://github.com/alejanpa17/myTrips/actions/runs/51181252482) passed both jobs and skipped deployment.
+
+## Step 4 · Documentation and benchmark data
+
+- [x] `docs: organize project guides and archive playback measurements` merges research with the visual audit and brings preview and export measurements into one dated history. Validation uses dates and describes generated files without linking to local outputs.
+- [x] Document the source layout, storage, workers, render pipeline and frame timing in the [architecture guide](/docs/architecture.md).
+- [x] Move 43 saved trials, their manifest, screenshot, matrix and summary from the ignored sample directory into the [benchmark archive](/docs/performance/data/). Keep new trials in the ignored `local/` subdirectory by default. No historical trials were rerun.
+- [x] Verify both report defaults. The archive reproduced 14 complete cases and 7,447 intervals. The single music trial is stored separately from the medians. The regenerated summary adds zero defaults for three overlay counters absent from the source measurements.
+
+The merged documents were moved with `git mv`. To follow their original names across the merges, use `git log --follow -M40% -- docs/performance.md` or the same command with `docs/research.md`.
+
+The Markdown check covered eight files, 91 internal links including heading anchors and 50 distinct external URLs. All resolved. The NOAA credit points directly to the dataset page and retains the DOI as text. Formatting, lint, type checking, 50 unit tests, the production build and all 27 Playwright tests passed locally. The browser suite took 3.4 minutes. All 17 regenerated MP4s matched Step 3 in video dimensions, frame count, frame rate, duration and the hashes and timestamps of all 1,823 video packets.
+
 See the [branch runs](https://github.com/alejanpa17/myTrips/actions/workflows/pages.yml?query=branch%3Arefactor%2Frepo-cleanup) for browser results and the deployment guard on each revision.
 
 ## Remaining steps
 
-- [ ] 4. Documentation layout and link checks
 - [ ] 5. Component and renderer splits with export parity checks
 - [ ] 6. Unit test gaps and coverage
 - [ ] 7. Error recovery and data validation

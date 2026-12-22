@@ -1,0 +1,189 @@
+{
+  "env": {
+    "version": "161.0.8219.4",
+    "cpu": "11th Gen Intel(R) Core(TM) i7-1165G7 @ 2.80GHz",
+    "gpu": "ANGLE (Intel, Intel(R) Iris(R) Xe Graphics (0x00009A49) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "samples": 4,
+    "timer": true,
+    "visible": "visible",
+    "build": "d19de05c93c9e3a28cc1ee8c3133d34c53fdaf6e8ac58963fe918f81f78d7e92"
+  },
+  "cases": [
+    {
+      "route": "flight",
+      "preview": 540,
+      "aspect": "9:16",
+      "theme": 0,
+      "effects": false,
+      "cities": false,
+      "nations": false,
+      "phase": "far",
+      "sound": false
+    },
+    {
+      "route": "flight",
+      "preview": 720,
+      "aspect": "9:16",
+      "theme": 0,
+      "effects": false,
+      "cities": false,
+      "nations": false,
+      "phase": "far",
+      "sound": false
+    },
+    {
+      "route": "flight",
+      "preview": 900,
+      "aspect": "9:16",
+      "theme": 0,
+      "effects": false,
+      "cities": false,
+      "nations": false,
+      "phase": "far",
+      "sound": false
+    },
+    {
+      "route": "flight",
+      "preview": 1080,
+      "aspect": "9:16",
+      "theme": 0,
+      "effects": false,
+      "cities": false,
+      "nations": false,
+      "phase": "far",
+      "sound": false
+    },
+    {
+      "route": "car",
+      "preview": 540,
+      "aspect": "16:9",
+      "theme": 3,
+      "effects": true,
+      "cities": true,
+      "nations": true,
+      "phase": "near",
+      "sound": false
+    },
+    {
+      "route": "car",
+      "preview": 720,
+      "aspect": "16:9",
+      "theme": 3,
+      "effects": true,
+      "cities": true,
+      "nations": true,
+      "phase": "near",
+      "sound": false
+    },
+    {
+      "route": "car",
+      "preview": 900,
+      "aspect": "16:9",
+      "theme": 3,
+      "effects": true,
+      "cities": true,
+      "nations": true,
+      "phase": "near",
+      "sound": false
+    },
+    {
+      "route": "car",
+      "preview": 1080,
+      "aspect": "16:9",
+      "theme": 3,
+      "effects": true,
+      "cities": true,
+      "nations": true,
+      "phase": "near",
+      "sound": false
+    },
+    {
+      "route": "flight",
+      "preview": 540,
+      "aspect": "16:9",
+      "theme": 2,
+      "effects": false,
+      "cities": true,
+      "nations": false,
+      "phase": "overview",
+      "sound": false
+    },
+    {
+      "route": "car",
+      "preview": 720,
+      "aspect": "9:16",
+      "theme": 2,
+      "effects": false,
+      "cities": false,
+      "nations": true,
+      "phase": "overview",
+      "sound": false
+    },
+    {
+      "route": "flight",
+      "preview": 900,
+      "aspect": "16:9",
+      "theme": 2,
+      "effects": true,
+      "cities": true,
+      "nations": false,
+      "phase": "overview",
+      "sound": false
+    },
+    {
+      "route": "car",
+      "preview": 1080,
+      "aspect": "9:16",
+      "theme": 2,
+      "effects": true,
+      "cities": false,
+      "nations": true,
+      "phase": "overview",
+      "sound": false
+    },
+    {
+      "route": "flight",
+      "preview": 1080,
+      "aspect": "9:16",
+      "theme": 0,
+      "effects": true,
+      "cities": false,
+      "nations": false,
+      "phase": "far",
+      "sound": false
+    },
+    {
+      "route": "car",
+      "preview": 720,
+      "aspect": "16:9",
+      "theme": 3,
+      "effects": true,
+      "cities": false,
+      "nations": false,
+      "phase": "near",
+      "sound": false
+    },
+    {
+      "route": "flight",
+      "preview": 540,
+      "aspect": "9:16",
+      "theme": 0,
+      "effects": false,
+      "cities": false,
+      "nations": false,
+      "phase": "far",
+      "sound": true
+    },
+    {
+      "route": "car",
+      "preview": 900,
+      "aspect": "16:9",
+      "theme": 3,
+      "effects": false,
+      "cities": true,
+      "nations": true,
+      "phase": "near",
+      "sound": false
+    }
+  ]
+}

@@ -3,7 +3,12 @@ import { gunzipSync } from "node:zlib";
 import { SourceMap } from "node:module";
 import path from "node:path";
 
-const directory = process.argv[2] ?? "performance/sample";
+const archive = "docs/performance/data";
+const directory =
+  process.argv[2] ??
+  (fs.existsSync(archive + "/local/manifest.json")
+    ? archive + "/local"
+    : archive);
 const file = (name) => path.join(directory, name);
 const exists = (name) => fs.existsSync(file(name));
 const data = (name) =>
